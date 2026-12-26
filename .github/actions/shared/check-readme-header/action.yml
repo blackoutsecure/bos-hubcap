@@ -1,0 +1,60 @@
+name: 'Check: README header'
+description: >-
+  Validate the canonical Blackout Secure README header. Auto detects
+  marketplace, docker or generic; preserves RH finding IDs, brand colors,
+  optional badge-order enforcement and read-only report ownership.
+inputs:
+  readme_path:
+    description: >-
+      Path to the README to validate, relative to the repo root.
+      Defaults to `README.md`.
+    required: false
+    default: 'README.md'
+  profile:
+    description: >-
+      One of `auto` | `marketplace` | `docker` | `generic`. `auto`
+      detects from `action.yml` / `Dockerfile` presence at the repo root.
+    required: false
+    default: 'auto'
+  org:
+    description: >-
+      Expected GitHub org/user slug used in badge URLs and repo links.
+      Defaults to `blackoutsecure`.
+    required: false
+    default: 'blackoutsecure'
+  fail_on_warning:
+    description: >-
+      `true` to fail the step on warnings (e.g. out-of-order badges).
+      `false` (default) to emit `::warning::` and pass.
+    required: false
+    default: 'false'
+outputs:
+  outcome:
+    description: >-
+      Severity-tier verdict for the run: `success` (every applicable
+      rule passed), `warn` (only warning-level findings), or `failure`
+      (at least one required header element failed).
+    value: ${{ steps.check.outputs.outcome }}
+  fail_count:
+    description: Number of failing (High) findings.
+    value: ${{ steps.check.outputs.fail_count }}
+  warn_count:
+    description: Number of warning findings.
+    value: ${{ steps.check.outputs.warn_count }}
+  pass_count:
+    description: Number of passing findings.
+    value: ${{ steps.check.outputs.pass_count }}
+runs:
+  using: composite
+  steps:
+    - name: Validate README header
+      id: check
+      shell: bash
+      env:
+        README_PATH: ${{ inputs.readme_path }}
+        PROFILE_INPUT: ${{ inputs.profile }}
+        EXPECTED_ORG: ${{ inputs.org }}
+        FAIL_ON_WARNING: ${{ inputs.fail_on_warning }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" check-readme-header

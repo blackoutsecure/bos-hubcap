@@ -1,0 +1,26 @@
+# Read-only SHA admission: local/docker/self/explicit allowlists retain their
+# existing exemptions. Docker image digests belong to the separate scanner.
+# Report all offenders; the latest exception never means arbitrary tag access.
+name: Check pinned actions
+description: >-
+  Fail when any `uses:` in this repo's workflows / composite actions
+  references a third-party action by tag instead of by 40-char SHA.
+inputs:
+  latest_repositories:
+    description: >-
+      Newline-separated owner/repository values allowed to use exactly
+      `@latest`. All other non-SHA refs remain failures.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Scan for unpinned `uses:` references
+      shell: bash
+      env:
+        ALLOW_LATEST_REPOSITORIES: ${{ inputs.latest_repositories }}
+        ALLOW_TAG_PIN: |
+          blackoutsecure/bos-automation-hub
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" check-pinned-actions

@@ -1,0 +1,188 @@
+name: Job report
+author: Blackout Secure
+description: >-
+  Generate a standardized Markdown and HTML audit report for GitHub Actions.
+  The report includes findings, evidence, configuration provenance, GitHub
+  links, recommendations, annotations, and an open-source disclaimer.
+branding:
+  icon: shield
+  color: orange
+inputs:
+  title:
+    description: Report title.
+    required: true
+  findings:
+    description: JSON array of id, severity, control, evidence, remediation, and group objects.
+    required: false
+    default: "[]"
+  groups:
+    description: JSON object mapping group names to title and blurb.
+    required: false
+    default: "{}"
+  context_rows:
+    description: JSON array of label, value, and meaning configuration rows.
+    required: false
+    default: "[]"
+  automation_policy:
+    description: >-
+      JSON object describing recommendation, release, promotion, and
+      auto-merge policy. Defaults to notify-only with auto-merge disabled.
+    required: false
+    default: '{"recommendation_action":"notify","release_action":"notify","promotion_action":"notify","scorecard_action":"notify","allow_auto_merge":false}'
+  subject:
+    description: Optional report subject.
+    required: false
+    default: ""
+  fail_on:
+    description: fail, warn, or never.
+    required: false
+    default: fail
+  enable_summary:
+    description: Write the GitHub Step Summary.
+    required: false
+    default: "true"
+  enable_annotations:
+    description: Emit GitHub error and warning annotations.
+    required: false
+    default: "true"
+  footer:
+    description: Optional report footer text.
+    required: false
+    default: ""
+  html_path:
+    description: Standalone HTML report path.
+    required: false
+    default: blackout-secure-report.html
+  enable_html:
+    description: Generate the standalone HTML report.
+    required: false
+    default: "true"
+  enable_pdf:
+    description: Attempt PDF export with an installed Chromium or Chrome binary.
+    required: false
+    default: "false"
+  pdf_path:
+    description: Optional PDF report path.
+    required: false
+    default: blackout-secure-report.pdf
+  enable_json:
+    description: Generate a machine-readable JSON report alongside Markdown/HTML.
+    required: false
+    default: "false"
+  json_path:
+    description: JSON report path.
+    required: false
+    default: blackout-secure-report.json
+  enable_automation_policy:
+    description: Render the "Automation policy" section. Set false for callers with no automation-policy concept.
+    required: false
+    default: "true"
+  brand_name:
+    description: Report byline and footer brand name.
+    required: false
+    default: Blackout Secure
+  brand_url:
+    description: Report byline and footer brand URL.
+    required: false
+    default: https://blackoutsecure.app
+  license_notice:
+    description: License string shown in the report footer.
+    required: false
+    default: Apache License 2.0
+  enable_artifact_upload:
+    description: Upload the generated HTML/PDF/JSON reports as a workflow artifact.
+    required: false
+    default: "false"
+  artifact_name:
+    description: Artifact name used when enable_artifact_upload is true.
+    required: false
+    default: blackout-secure-audit-report
+  redact_sensitive:
+    description: >-
+      Replace credential-shaped text in the report, annotations, and
+      uploaded artifacts with the placeholder. On by default: run logs,
+      job summaries, and artifacts are world readable on a public
+      repository, and GitHub masks only its own registered secrets.
+    required: false
+    default: "true"
+  redaction_placeholder:
+    description: Placeholder substituted for redacted values.
+    required: false
+    default: "***"
+outputs:
+  outcome:
+    description: success, warn, or failure based on finding severity.
+    value: ${{ steps.report.outputs.outcome }}
+  verdict:
+    description: Human-readable verdict.
+    value: ${{ steps.report.outputs.verdict }}
+  passes:
+    description: Pass finding count.
+    value: ${{ steps.report.outputs.passes }}
+  warns:
+    description: Warning finding count.
+    value: ${{ steps.report.outputs.warns }}
+  fails:
+    description: High finding count.
+    value: ${{ steps.report.outputs.fails }}
+  skips:
+    description: Not Assessed finding count.
+    value: ${{ steps.report.outputs.skips }}
+  total:
+    description: Total finding count.
+    value: ${{ steps.report.outputs.total }}
+  html_path:
+    description: Generated HTML path.
+    value: ${{ steps.report.outputs.html_path }}
+  pdf_path:
+    description: Generated PDF path when available.
+    value: ${{ steps.report.outputs.pdf_path }}
+  pdf_status:
+    description: generated, unavailable, or disabled.
+    value: ${{ steps.report.outputs.pdf_status }}
+  json_path:
+    description: Generated JSON report path, when enable_json is true.
+    value: ${{ steps.report.outputs.json_path }}
+runs:
+  using: composite
+  steps:
+    - name: Render audit report
+      id: report
+      shell: bash
+      env:
+        REPORT_TITLE: ${{ inputs.title }}
+        REPORT_FINDINGS: ${{ inputs.findings }}
+        REPORT_GROUPS: ${{ inputs.groups }}
+        REPORT_CONTEXT_ROWS: ${{ inputs.context_rows }}
+        REPORT_AUTOMATION_POLICY: ${{ inputs.automation_policy }}
+        REPORT_SUBJECT: ${{ inputs.subject }}
+        REPORT_FAIL_ON: ${{ inputs.fail_on }}
+        REPORT_ENABLE_SUMMARY: ${{ inputs.enable_summary }}
+        REPORT_ENABLE_ANNOTATIONS: ${{ inputs.enable_annotations }}
+        REPORT_FOOTER: ${{ inputs.footer }}
+        REPORT_HTML_PATH: ${{ inputs.html_path }}
+        REPORT_ENABLE_HTML: ${{ inputs.enable_html }}
+        REPORT_ENABLE_PDF: ${{ inputs.enable_pdf }}
+        REPORT_PDF_PATH: ${{ inputs.pdf_path }}
+        REPORT_ENABLE_JSON: ${{ inputs.enable_json }}
+        REPORT_JSON_PATH: ${{ inputs.json_path }}
+        REPORT_ENABLE_AUTOMATION_POLICY: ${{ inputs.enable_automation_policy }}
+        REPORT_BRAND_NAME: ${{ inputs.brand_name }}
+        REPORT_BRAND_URL: ${{ inputs.brand_url }}
+        REPORT_LICENSE_NOTICE: ${{ inputs.license_notice }}
+        REPORT_REDACT_SENSITIVE: ${{ inputs.redact_sensitive }}
+        REPORT_REDACTION_PLACEHOLDER: ${{ inputs.redaction_placeholder }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" job-report
+    - name: Upload report artifact
+      if: inputs.enable_artifact_upload == 'true' && (steps.report.outputs.html_path != '' || steps.report.outputs.pdf_path != '' || steps.report.outputs.json_path != '')
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: |
+          ${{ steps.report.outputs.html_path }}
+          ${{ steps.report.outputs.pdf_path }}
+          ${{ steps.report.outputs.json_path }}
+        if-no-files-found: ignore
+        retention-days: 30

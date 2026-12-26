@@ -1,0 +1,27 @@
+[package]
+name = "bos-automation-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "bos-automation"
+path = "src/main.rs"
+
+[dependencies]
+automation-application = { path = "../../crates/automation-application" }
+automation-infrastructure = { path = "../../crates/automation-infrastructure" }
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

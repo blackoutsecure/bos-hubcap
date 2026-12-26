@@ -1,0 +1,53 @@
+name: 'Preflight: validate runner config'
+description: >-
+  Validate all three forwarded runner variables before runs-on evaluation.
+  Require nonempty bare labels or JSON arrays according to each require flag.
+  Populated malformed optional variables also fail; never silently fall back.
+inputs:
+  default_runner:
+    description: >-
+      Value of `vars.DEFAULT_RUNNER` from the calling workflow
+      (composite actions cannot read `vars.*` directly, so the caller
+      must forward it explicitly). Required when
+      `require_default_runner: 'true'` (the default).
+    required: false
+    default: ''
+  runner_x64:
+    description: >-
+      Value of `vars.RUNNER_X64` from the calling workflow.
+      Required when `require_runner_x64: 'true'`.
+    required: false
+    default: ''
+  runner_arm64:
+    description: >-
+      Value of `vars.RUNNER_ARM64` from the calling workflow.
+      Required when `require_runner_arm64: 'true'`.
+    required: false
+    default: ''
+  require_default_runner:
+    description: '`true` to enforce DEFAULT_RUNNER is set + well-formed.'
+    required: false
+    default: 'true'
+  require_runner_x64:
+    description: '`true` to enforce RUNNER_X64 is set + well-formed.'
+    required: false
+    default: 'false'
+  require_runner_arm64:
+    description: '`true` to enforce RUNNER_ARM64 is set + well-formed.'
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Validate runner-config variables
+      shell: bash
+      env:
+        DEFAULT_RUNNER: ${{ inputs.default_runner }}
+        RUNNER_X64: ${{ inputs.runner_x64 }}
+        RUNNER_ARM64: ${{ inputs.runner_arm64 }}
+        REQUIRE_DEFAULT_RUNNER: ${{ inputs.require_default_runner }}
+        REQUIRE_RUNNER_X64: ${{ inputs.require_runner_x64 }}
+        REQUIRE_RUNNER_ARM64: ${{ inputs.require_runner_arm64 }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" preflight-runner-config

@@ -1,0 +1,42 @@
+name: Sync Docker Hub description
+description: Native preflight and marker/section/byte-aware README rendering before the fixed published Docker Hub updater.
+inputs:
+  repository: {description: Docker Hub namespace/name., required: true}
+  username: {description: Docker Hub username with repository write access., required: true}
+  password: {description: Docker Hub password or access token., required: true}
+  readme_filepath: {description: Repository-relative README to upload., required: false, default: ./README.md}
+  short_description: {description: Optional description; over 100 characters truncates to 99 plus ellipsis., required: false, default: ''}
+  enable_url_completion: {description: Convert relative README URLs to absolute GitHub URLs., required: false, default: 'true'}
+runs:
+  using: composite
+  steps:
+    - name: Preflight validation
+      id: preflight
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        USERNAME: ${{ inputs.username }}
+        PASSWORD: ${{ inputs.password }}
+        README_FILEPATH: ${{ inputs.readme_filepath }}
+        SHORT_DESCRIPTION: ${{ inputs.short_description }}
+        ENABLE_URL_COMPLETION: ${{ inputs.enable_url_completion }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" dockerhub-description-preflight
+    - name: Render Docker Hub description (truncate if oversized)
+      id: render
+      shell: bash
+      env:
+        README_FILEPATH: ${{ inputs.readme_filepath }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" render-dockerhub-description
+    - name: Push description to Docker Hub
+      uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+      with:
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}
+        repository: ${{ inputs.repository }}
+        readme-filepath: ${{ steps.render.outputs.readme }}
+        short-description: ${{ steps.preflight.outputs.short_description }}
+        enable-url-completion: ${{ inputs.enable_url_completion }}

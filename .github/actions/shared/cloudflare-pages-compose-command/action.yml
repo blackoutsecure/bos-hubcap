@@ -1,0 +1,30 @@
+name: Compose wrangler pages deploy command
+description: >-
+  Compose validated bare argv tokens for wrangler-action v4, which splits on
+  whitespace without shell evaluation or quote stripping. Values must not
+  contain whitespace; extra argument quotes remain literal characters.
+inputs:
+  deploy_dir: {description: Repo-relative directory uploaded to Cloudflare Pages., required: true}
+  project_name: {description: Cloudflare Pages project name., required: true}
+  branch: {description: Optional --branch value., required: false, default: ''}
+  commit_message: {description: Optional whitespace-free --commit-message value., required: false, default: ''}
+  extra_args: {description: Newline-separated extras split on whitespace into argv tokens., required: false, default: ''}
+outputs:
+  command:
+    description: Whitespace-separated argv string starting with pages deploy.
+    value: ${{ steps.compose.outputs.command }}
+runs:
+  using: composite
+  steps:
+    - name: Compose
+      id: compose
+      shell: bash
+      env:
+        DEPLOY_DIR: ${{ inputs.deploy_dir }}
+        PROJECT_NAME: ${{ inputs.project_name }}
+        BRANCH: ${{ inputs.branch }}
+        COMMIT_MESSAGE: ${{ inputs.commit_message }}
+        EXTRA_ARGS: ${{ inputs.extra_args }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" cloudflare-pages-compose-command

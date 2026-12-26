@@ -1,0 +1,25 @@
+name: Stage trusted code-scanning policy
+description: Copy the Hub action bundle's code-scanning policy to runner-local storage.
+outputs:
+  path:
+    description: Absolute path to the staged code-scanning global configuration.
+    value: ${{ steps.stage.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Stage bundled policy
+      id: stage
+      shell: bash
+      run: |
+        set -euo pipefail
+        source="${GITHUB_ACTION_PATH}/../../../../sync-files/config/code-scanning-kit-global-config.json"
+        if [ ! -f "$source" ]; then
+          echo "::error::The trusted Hub action bundle is missing the code-scanning policy." >&2
+          exit 1
+        fi
+        destination="${RUNNER_TEMP}/bos-hub-code-scanning-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}-${GITHUB_ACTION}"
+        umask 077
+        mkdir -m 700 -- "$destination"
+        cp -- "$source" "$destination/code-scanning-kit-global-config.json"
+        chmod 600 "$destination/code-scanning-kit-global-config.json"
+        printf 'path=%s\n' "$destination/code-scanning-kit-global-config.json" >> "$GITHUB_OUTPUT"

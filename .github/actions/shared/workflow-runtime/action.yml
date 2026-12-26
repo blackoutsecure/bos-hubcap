@@ -1,0 +1,135 @@
+name: Native workflow runtime
+description: Run one fixed Clap command from the trusted Hub Rust runtime with existing workflow environment bindings.
+inputs:
+  command:
+    description: One native CLI subcommand, passed as a single argument; never a shell program.
+    required: true
+outputs:
+  publish:
+    description: Resolved publication intent, not confirmation of a completed deployment.
+    value: ${{ steps.native.outputs.publish }}
+  version:
+    description: Validated resolved version.
+    value: ${{ steps.native.outputs.version }}
+  fleet:
+    description: Validated namespace/fleet.
+    value: ${{ steps.native.outputs.fleet }}
+  build_date:
+    description: Resolved build date.
+    value: ${{ steps.native.outputs.build_date }}
+  matrix:
+    description: Validated compact fleet matrix.
+    value: ${{ steps.native.outputs.matrix }}
+  count:
+    description: Number of validated selected targets.
+    value: ${{ steps.native.outputs.count }}
+  selected:
+    description: Selected target names in original order.
+    value: ${{ steps.native.outputs.selected }}
+  description:
+    description: Collision-framed one-pass target description.
+    value: ${{ steps.native.outputs.description }}
+  post_provisioning:
+    description: Collision-framed one-pass target provisioning instructions.
+    value: ${{ steps.native.outputs.post_provisioning }}
+  value:
+    description: Validated single-value identifier or platform.
+    value: ${{ steps.native.outputs.value }}
+  ref:
+    description: Validated composed image reference.
+    value: ${{ steps.native.outputs.ref }}
+  push:
+    description: Validated image publication intent.
+    value: ${{ steps.native.outputs.push }}
+  image_version:
+    description: Resolved image version.
+    value: ${{ steps.native.outputs.image_version }}
+  extra_tags:
+    description: Collision-framed image tags.
+    value: ${{ steps.native.outputs.extra_tags }}
+  deploy:
+    description: Validated deploy intent, not confirmation of success.
+    value: ${{ steps.native.outputs.deploy }}
+  purge:
+    description: Assessed post-deployment purge admission.
+    value: ${{ steps.native.outputs.purge }}
+  reason:
+    description: Safe reason for a gate decision.
+    value: ${{ steps.native.outputs.reason }}
+  changed:
+    description: Whether an acknowledged metadata reconciliation changed state.
+    value: ${{ steps.native.outputs.changed }}
+  bindings:
+    description: Verified additive AI binding names, or an explicit project-not-found skip.
+    value: ${{ steps.native.outputs.bindings }}
+  name:
+    description: Validated resolved marketplace repository name.
+    value: ${{ steps.native.outputs.name }}
+  findings:
+    description: Structured findings from the native assessment.
+    value: ${{ steps.native.outputs.findings }}
+  gate:
+    description: Resolved security gate configuration, not an authorization grant.
+    value: ${{ steps.native.outputs.gate }}
+  assessed:
+    description: Whether the selected consumer tool was assessed.
+    value: ${{ steps.native.outputs.assessed }}
+  types:
+    description: Validated pull request title types.
+    value: ${{ steps.native.outputs.types }}
+  artifact_name:
+    description: Resolved report artifact name.
+    value: ${{ steps.native.outputs.artifact_name }}
+  context_rows:
+    description: Structured report context rows.
+    value: ${{ steps.native.outputs.context_rows }}
+  enable_annotations:
+    description: Resolved annotation rendering intent.
+    value: ${{ steps.native.outputs.enable_annotations }}
+  enable_html:
+    description: Resolved HTML report rendering intent.
+    value: ${{ steps.native.outputs.enable_html }}
+  enable_pdf:
+    description: Resolved PDF report rendering intent.
+    value: ${{ steps.native.outputs.enable_pdf }}
+  enable_summary:
+    description: Resolved job summary rendering intent.
+    value: ${{ steps.native.outputs.enable_summary }}
+  fail_on:
+    description: Validated report failure threshold.
+    value: ${{ steps.native.outputs.fail_on }}
+  html_path:
+    description: Validated HTML report output path.
+    value: ${{ steps.native.outputs.html_path }}
+  pdf_path:
+    description: Validated PDF report output path.
+    value: ${{ steps.native.outputs.pdf_path }}
+  title_prefix:
+    description: Resolved report title prefix.
+    value: ${{ steps.native.outputs.title_prefix }}
+  has_token:
+    description: Whether the dedicated workflow credential is present.
+    value: ${{ steps.native.outputs.has_token }}
+  dispatched:
+    description: Acknowledged upstream dispatch target names.
+    value: ${{ steps.native.outputs.dispatched }}
+  extra_allowlist_paths:
+    description: Validated additional promotion allowlist paths.
+    value: ${{ steps.native.outputs.extra_allowlist_paths }}
+  available:
+    description: Whether the required metadata credential is available.
+    value: ${{ steps.native.outputs.available }}
+  languages:
+    description: Validated compact CodeQL language matrix.
+    value: ${{ steps.native.outputs.languages }}
+runs:
+  using: composite
+  steps:
+    - name: Run trusted native workflow command
+      id: native
+      shell: bash
+      env:
+        BOS_WORKFLOW_COMMAND: ${{ inputs.command }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" "$BOS_WORKFLOW_COMMAND"

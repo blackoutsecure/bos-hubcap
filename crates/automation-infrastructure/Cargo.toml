@@ -1,0 +1,31 @@
+[package]
+name = "automation-infrastructure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license-file.workspace = true
+
+[dependencies]
+automation-domain = { path = "../automation-domain" }
+automation-application = { path = "../automation-application" }
+base64.workspace = true
+axum.workspace = true
+getrandom.workspace = true
+chrono.workspace = true
+globset.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde-saphyr.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

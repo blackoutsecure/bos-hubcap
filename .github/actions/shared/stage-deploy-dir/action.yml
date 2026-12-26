@@ -1,0 +1,29 @@
+name: Stage deploy directory
+description: >-
+  Stage files/globs and SRC:DEST recursive directory copies with contained
+  paths and optional clean. Repository/source/Git roots, recursion and
+  symlink escape are refused rather than permitting broad deletion.
+inputs:
+  public_dir: {description: Repo-relative source directory for copy entries., required: false, default: '.'}
+  deploy_dir: {description: Repo-relative staging directory without traversal., required: false, default: './dist'}
+  clean: {description: Remove the contained deploy directory before staging., required: false, default: 'true'}
+  copy_files: {description: Newline-separated files/globs; every entry must match an existing file., required: false, default: ''}
+  copy_dirs: {description: 'Newline-separated SRC or SRC:DEST directories; default destination is source basename.', required: false, default: ''}
+outputs:
+  deploy_dir:
+    description: Echoed deploy_dir for downstream-step convenience.
+    value: ${{ inputs.deploy_dir }}
+runs:
+  using: composite
+  steps:
+    - name: Stage
+      shell: bash
+      env:
+        PUBLIC_DIR: ${{ inputs.public_dir }}
+        DEPLOY_DIR: ${{ inputs.deploy_dir }}
+        CLEAN: ${{ inputs.clean }}
+        COPY_FILES: ${{ inputs.copy_files }}
+        COPY_DIRS: ${{ inputs.copy_dirs }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" stage-deploy-dir

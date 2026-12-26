@@ -1,0 +1,22 @@
+name: Validate Cloudflare 32-char hex ID
+description: Validate a public lowercase Cloudflare identifier; raw preferred source wins before whitespace removal.
+inputs:
+  value: {description: Preferred public ID value., required: false, default: ''}
+  fallback: {description: Back-compat source used only when value is empty., required: false, default: ''}
+  kind: {description: Lowercase letters/hyphens diagnostic label., required: false, default: 'id'}
+outputs:
+  value:
+    description: Validated public 32-character lowercase hex ID.
+    value: ${{ steps.resolve.outputs.value }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        INPUT_VALUE: ${{ inputs.value }}
+        FALLBACK_VALUE: ${{ inputs.fallback }}
+        KIND: ${{ inputs.kind }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" cloudflare-resolve-id

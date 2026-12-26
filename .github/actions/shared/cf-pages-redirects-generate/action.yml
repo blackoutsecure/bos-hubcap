@@ -1,0 +1,42 @@
+name: Generate Cloudflare Pages _redirects file
+description: >-
+  Generate security.txt and apex/www canonical-host defaults followed by raw
+  custom redirects. Preserve static-before-dynamic ordering and source's
+  star/colon classification. Validate 2000 static/100 dynamic/2100 total and
+  1000 characters per line before guarded installation.
+inputs:
+  site_url: {description: Canonical HTTP(S) site URL; required by canonical-host preset., required: false, default: ''}
+  output_dir: {description: Existing repository-relative output directory without whitespace/traversal., required: true}
+  custom_rules: {description: Raw redirects appended verbatim; 2..3 whitespace fields per declaration., required: false, default: ''}
+  canonical_host_redirect: {description: Redirect alternate apex/www host to the canonical site., required: false, default: 'true'}
+  security_txt_redirect: {description: Generate /security.txt to /.well-known/security.txt 301., required: false, default: 'true'}
+  replace_existing: {description: Explicitly permit replacing an existing generated file., required: false, default: 'false'}
+outputs:
+  redirects_path:
+    description: Absolute path to the written _redirects file.
+    value: ${{ steps.write.outputs.path }}
+  redirect_count:
+    description: Number of redirect declarations written.
+    value: ${{ steps.write.outputs.redirect_count }}
+  static_redirect_count:
+    description: Number of static redirect declarations.
+    value: ${{ steps.write.outputs.static_redirect_count }}
+  dynamic_redirect_count:
+    description: Number of dynamic redirect declarations.
+    value: ${{ steps.write.outputs.dynamic_redirect_count }}
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs & generate _redirects
+      id: write
+      shell: bash
+      env:
+        SITE_URL: ${{ inputs.site_url }}
+        OUTPUT_DIR: ${{ inputs.output_dir }}
+        CUSTOM_RULES: ${{ inputs.custom_rules }}
+        CANONICAL_HOST_REDIRECT: ${{ inputs.canonical_host_redirect }}
+        SECURITY_TXT_REDIRECT: ${{ inputs.security_txt_redirect }}
+        REPLACE_EXISTING: ${{ inputs.replace_existing }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" cf-pages-redirects-generate

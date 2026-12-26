@@ -1,0 +1,96 @@
+name: Render release notes
+description: >-
+  Render Markdown with one-pass literal {{ key }} substitutions. Changelogs
+  read the source branch's Compare API history (not a squash release commit).
+  Deterministic conventional-commit grouping is the floor; optional Models
+  inference may replace it only with nonempty successful content. Raw commits
+  remain visible for human review, and AI outages never block releases.
+inputs:
+  tag_name:
+    description: 'Release tag (e.g. `v1.2.3`).'
+    required: true
+  version:
+    description: 'Resolved version (typically `tag_name` with leading `v` stripped).'
+    required: false
+    default: ''
+  release_name:
+    description: 'Human-readable release title. Defaults to `tag_name`.'
+    required: false
+    default: ''
+  image_ref:
+    description: Optional fully qualified image reference used for Docker pull examples.
+    required: false
+    default: ''
+  platforms:
+    description: Optional comma-separated os/arch platform list.
+    required: false
+    default: ''
+  template_path:
+    description: Path to a Markdown template, empty for the bundled literal-substitution template.
+    required: false
+    default: ''
+  extra_context:
+    description: Newline-separated KEY=VALUE pairs; keys must match ^[A-Z][A-Z0-9_]*$.
+    required: false
+    default: ''
+  output_path:
+    description: 'Where to write the rendered Markdown.'
+    required: false
+    default: /tmp/release-notes.md
+  previous_tag:
+    description: Previous release tag; empty disables the changelog.
+    required: false
+    default: ''
+  source_branch:
+    description: Branch carrying feature commits; empty disables the changelog.
+    required: false
+    default: ''
+  ai_changelog:
+    description: Opt-in GitHub Models summary; every failure retains deterministic grouping.
+    required: false
+    default: 'false'
+  ai_model:
+    description: GitHub Models identifier, used only with ai_changelog=true.
+    required: false
+    default: 'auto'
+outputs:
+  body_path:
+    description: 'Path to the rendered Markdown file.'
+    value: ${{ steps.render.outputs.body_path }}
+  prerelease:
+    description: '`true` when `tag_name` matches `vX.Y.Z-<suffix>`.'
+    value: ${{ steps.render.outputs.prerelease }}
+runs:
+  using: composite
+  steps:
+    - id: changelog
+      shell: bash
+      env:
+        PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        SOURCE_BRANCH: ${{ inputs.source_branch }}
+        AI_CHANGELOG: ${{ inputs.ai_changelog }}
+        AI_MODEL: ${{ inputs.ai_model }}
+        REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" release-changelog
+    - id: render
+      shell: bash
+      env:
+        TAG_NAME: ${{ inputs.tag_name }}
+        VERSION_INPUT: ${{ inputs.version }}
+        RELEASE_NAME_INPUT: ${{ inputs.release_name }}
+        IMAGE_REF: ${{ inputs.image_ref }}
+        PLATFORMS: ${{ inputs.platforms }}
+        TEMPLATE_PATH_INPUT: ${{ inputs.template_path }}
+        EXTRA_CONTEXT: ${{ inputs.extra_context }}
+        OUTPUT_PATH: ${{ inputs.output_path }}
+        DEFAULT_TEMPLATE: ${{ github.action_path }}/default-template.md
+        COMMIT_SHA: ${{ github.sha }}
+        SERVER_URL: ${{ github.server_url }}
+        REPOSITORY: ${{ github.repository }}
+        CHANGELOG_PATH: ${{ steps.changelog.outputs.path }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" render-release-notes

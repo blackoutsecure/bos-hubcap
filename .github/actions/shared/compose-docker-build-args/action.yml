@@ -1,0 +1,30 @@
+name: Compose Docker build arguments
+description: Merge version, OCI metadata, and caller-provided Docker build arguments.
+inputs:
+  image_version: {description: Value paired with version_build_arg when that argument name is set., required: false, default: ''}
+  version_build_arg: {description: Optional Docker build argument name that receives image_version., required: false, default: ''}
+  inject_oci: {description: 'Add BUILD_DATE, VCS_REF, and VCS_URL arguments.', required: false, default: 'true'}
+  build_date: {description: OCI build timestamp used when inject_oci is true., required: false, default: ''}
+  vcs_ref: {description: OCI source revision used when inject_oci is true., required: false, default: ''}
+  vcs_url: {description: OCI source URL used when inject_oci is true., required: false, default: ''}
+  user_build_args: {description: Optional newline-separated caller build arguments appended last., required: false, default: ''}
+outputs:
+  build_args:
+    description: Newline-separated arguments for docker/build-push-action.
+    value: ${{ steps.compose.outputs.build_args }}
+runs:
+  using: composite
+  steps:
+    - id: compose
+      shell: bash
+      env:
+        IMAGE_VERSION: ${{ inputs.image_version }}
+        VERSION_BUILD_ARG: ${{ inputs.version_build_arg }}
+        INJECT_OCI: ${{ inputs.inject_oci }}
+        BUILD_DATE: ${{ inputs.build_date }}
+        VCS_REF: ${{ inputs.vcs_ref }}
+        VCS_URL: ${{ inputs.vcs_url }}
+        USER_BUILD_ARGS: ${{ inputs.user_build_args }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" compose-docker-build-args

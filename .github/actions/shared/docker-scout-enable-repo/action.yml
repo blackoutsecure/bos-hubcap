@@ -1,0 +1,59 @@
+name: Enable Docker Scout for a Hub repository
+description: Native scoped preflight, fixed plugin preparation, idempotent Scout enrollment and actual inner-step outcome reporting.
+inputs:
+  repository: {description: Docker Hub namespace/name., required: true}
+  username: {description: Docker Hub username with namespace-admin PAT., required: true}
+  password: {description: Namespace-admin PAT; no scope is widened., required: true}
+  skip_login: {description: Use existing caller login., required: false, default: 'false'}
+  max_attempts: {description: Transient retries 1-10; auth and permanent failures fail fast., required: false, default: '5'}
+  retry_delay_seconds: {description: Delay between transient retries 1-300 seconds., required: false, default: '10'}
+  summary: {description: Render actual enrollment step outcome., required: false, default: 'true'}
+outputs:
+  state: {description: Enabled or already enabled only after positive acknowledgment., value: '${{ steps.enroll.outputs.state }}'}
+runs:
+  using: composite
+  steps:
+    - name: Preflight validation
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        USERNAME: ${{ inputs.username }}
+        PASSWORD: ${{ inputs.password }}
+        SKIP_LOGIN: ${{ inputs.skip_login }}
+        MAX_ATTEMPTS: ${{ inputs.max_attempts }}
+        RETRY_DELAY: ${{ inputs.retry_delay_seconds }}
+        SUMMARY: ${{ inputs.summary }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-enroll-preflight
+    - name: Docker Hub login
+      if: inputs.skip_login != 'true'
+      uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+      with:
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}
+    - name: Install Docker Scout CLI
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-install
+    - name: Enroll repository in Docker Scout
+      id: enroll
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        MAX_ATTEMPTS: ${{ inputs.max_attempts }}
+        RETRY_DELAY: ${{ inputs.retry_delay_seconds }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-enroll
+    - name: Job summary
+      if: ${{ inputs.summary == 'true' && always() }}
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        STATE: ${{ steps.enroll.outputs.state }}
+        ENROLL_OUTCOME: ${{ steps.enroll.outcome }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-enrollment-summary

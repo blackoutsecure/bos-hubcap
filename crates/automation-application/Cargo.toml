@@ -1,0 +1,22 @@
+[package]
+name = "automation-application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license-file.workspace = true
+
+[dependencies]
+automation-domain = { path = "../automation-domain" }
+base64.workspace = true
+chrono.workspace = true
+fancy-regex.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

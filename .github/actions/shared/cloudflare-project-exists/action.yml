@@ -1,0 +1,25 @@
+name: Cloudflare Pages project existence check
+description: Read an existing Cloudflare Pages project; never create one. Missing/auth/uncertain results fail before delivery.
+inputs:
+  account_id: {description: Public 32-character lowercase Cloudflare account ID., required: true}
+  project_name: {description: Cloudflare Pages project name., required: true}
+  api_token: {description: Account Cloudflare Pages Read token for the selected account., required: true}
+outputs:
+  exists:
+    description: Always true only after a successful existing-project lookup.
+    value: ${{ steps.check.outputs.exists }}
+  production_branch:
+    description: Configured production branch; may be empty.
+    value: ${{ steps.check.outputs.production_branch }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        ACCOUNT_ID: ${{ inputs.account_id }}
+        PROJECT_NAME: ${{ inputs.project_name }}
+        API_TOKEN: ${{ inputs.api_token }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" cloudflare-project-exists

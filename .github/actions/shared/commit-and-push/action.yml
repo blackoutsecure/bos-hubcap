@@ -1,0 +1,29 @@
+name: Commit and push
+description: Native guarded literal-path staging, optional commit, and bounded non-force push/rebase retries.
+inputs:
+  files: {description: Whitespace/newline-separated exact repository-relative paths; no wildcard/magic pathspecs., required: true}
+  message: {description: Nonempty single-line commit message., required: true}
+  git_user_name: {description: Git author name., required: false, default: 'github-actions[bot]'}
+  git_user_email: {description: Git author email., required: false, default: '41898282+github-actions[bot]@users.noreply.github.com'}
+  push_retries: {description: 'Push attempts 1-10, rebasing only between attempts.', required: false, default: '3'}
+  branch: {description: Target branch without refs/heads prefix; falls back to GITHUB_REF_NAME., required: false, default: ''}
+  dry_run: {description: Validate/stage/reset without commit or push., required: false, default: 'false'}
+outputs:
+  committed: {description: True only after commit and acknowledged push., value: '${{ steps.run.outputs.committed }}'}
+  commit_sha: {description: 'Current post-rebase commit SHA, otherwise empty.', value: '${{ steps.run.outputs.commit_sha }}'}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        MESSAGE: ${{ inputs.message }}
+        GIT_USER_NAME: ${{ inputs.git_user_name }}
+        GIT_USER_EMAIL: ${{ inputs.git_user_email }}
+        PUSH_RETRIES: ${{ inputs.push_retries }}
+        BRANCH_INPUT: ${{ inputs.branch }}
+        DRY_RUN: ${{ inputs.dry_run }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" commit-and-push

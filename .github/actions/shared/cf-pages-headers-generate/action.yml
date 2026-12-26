@@ -1,0 +1,53 @@
+name: Generate Cloudflare Pages _headers file
+description: >-
+  Generate ordered security/cache/cors-fonts/opkg-feed presets and existing
+  common-content rules, then append custom rules verbatim. Validate all bytes
+  before guarded installation: 1..100 rule blocks and 2000 characters per line.
+inputs:
+  output_dir: {description: Existing repository-relative output directory without whitespace/traversal., required: true}
+  presets: {description: 'Ordered comma-separated security/cache/cors-fonts/opkg-feed presets; none stands alone.', required: false, default: 'security,cache'}
+  csp: {description: Optional single-line Content-Security-Policy., required: false, default: ''}
+  hsts_max_age: {description: HSTS max-age; literal zero suppresses it., required: false, default: '63072000'}
+  permissions_policy: {description: Optional single-line Permissions-Policy., required: false, default: 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()'}
+  cache_html_control: {description: Optional HTML cache control., required: false, default: 'public, max-age=0, must-revalidate'}
+  cache_assets_pattern: {description: Assets URL/path pattern., required: false, default: '/assets/*'}
+  cache_assets_control: {description: Asset cache control., required: false, default: 'public, max-age=31536000, immutable'}
+  generate_common_content_headers: {description: Emit common-content headers for staged files present., required: false, default: 'true'}
+  common_security_txt_cache_control: {description: Cache control for security.txt., required: false, default: 'public, max-age=86400'}
+  common_robots_txt_cache_control: {description: Cache control for robots.txt., required: false, default: 'public, max-age=86400'}
+  common_sitemap_xml_cache_control: {description: Cache control for sitemap.xml., required: false, default: 'public, max-age=86400'}
+  common_humans_txt_cache_control: {description: Cache control for humans.txt., required: false, default: 'public, max-age=86400'}
+  custom_rules: {description: Raw _headers rules appended verbatim after presets., required: false, default: ''}
+  replace_existing: {description: Explicitly permit replacing an existing generated file., required: false, default: 'false'}
+outputs:
+  headers_path:
+    description: Absolute path to the written _headers file.
+    value: ${{ steps.write.outputs.path }}
+  rule_count:
+    description: Number of rule blocks in the written file.
+    value: ${{ steps.write.outputs.rule_count }}
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs & generate _headers
+      id: write
+      shell: bash
+      env:
+        OUTPUT_DIR: ${{ inputs.output_dir }}
+        PRESETS: ${{ inputs.presets }}
+        CSP: ${{ inputs.csp }}
+        HSTS_MAX_AGE: ${{ inputs.hsts_max_age }}
+        PERMISSIONS_POLICY: ${{ inputs.permissions_policy }}
+        CACHE_HTML_CONTROL: ${{ inputs.cache_html_control }}
+        CACHE_ASSETS_PATTERN: ${{ inputs.cache_assets_pattern }}
+        CACHE_ASSETS_CONTROL: ${{ inputs.cache_assets_control }}
+        GENERATE_COMMON_CONTENT_HEADERS: ${{ inputs.generate_common_content_headers }}
+        COMMON_SECURITY_TXT_CACHE_CONTROL: ${{ inputs.common_security_txt_cache_control }}
+        COMMON_ROBOTS_TXT_CACHE_CONTROL: ${{ inputs.common_robots_txt_cache_control }}
+        COMMON_SITEMAP_XML_CACHE_CONTROL: ${{ inputs.common_sitemap_xml_cache_control }}
+        COMMON_HUMANS_TXT_CACHE_CONTROL: ${{ inputs.common_humans_txt_cache_control }}
+        CUSTOM_RULES: ${{ inputs.custom_rules }}
+        REPLACE_EXISTING: ${{ inputs.replace_existing }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" cf-pages-headers-generate

@@ -1,0 +1,56 @@
+name: Render balena.yml
+description: >-
+  Render ordered, safely serialized Balena block/application YAML. Device
+  resolution is explicit devices -> image sniff -> architectures -> platforms;
+  default device must be a member. Asset URLs remain HTTPS-only. Docker sniff
+  failure is advisory; no publishing, fleet deployment or Python installation.
+inputs:
+  out_path: {description: Repo-relative output path without traversal., required: true}
+  name: {description: Top-level name., required: true}
+  version: {description: Top-level version string., required: true}
+  block_type: {description: Top-level type., required: false, default: sw.block}
+  description: {description: Optional top-level description., required: false, default: ''}
+  post_provisioning: {description: Optional top-level Markdown post-provisioning., required: false, default: ''}
+  assets_repository_url: {description: 'HTTPS repository asset URL; caller repository when empty and assets enabled.', required: false, default: ''}
+  assets_logo_url: {description: Optional HTTPS logo asset URL., required: false, default: ''}
+  emit_assets: {description: Emit repository and optional logo asset block., required: false, default: 'true'}
+  default_device_type: {description: Device slug in supportedDeviceTypes; defaults first resolved entry., required: false, default: ''}
+  supported_device_types: {description: Comma/newline-separated device slugs; deduplicated preserving order., required: false, default: ''}
+  architectures: {description: Comma/newline-separated Balena architecture slugs., required: false, default: ''}
+  platforms: {description: Docker platforms mapped to curated Balena device lists., required: false, default: ''}
+  image_ref: {description: Optional image reference for fixed Docker manifest sniff., required: false, default: ''}
+outputs:
+  path:
+    description: Path the rendered file was written to.
+    value: ${{ steps.render.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: sniff
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image_ref }}
+        SUPPORTED_DEVICE_TYPES: ${{ inputs.supported_device_types }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" sniff-balena-platforms
+    - id: render
+      shell: bash
+      env:
+        OUT_PATH: ${{ inputs.out_path }}
+        BLOCK_NAME: ${{ inputs.name }}
+        BLOCK_VERSION: ${{ inputs.version }}
+        BLOCK_TYPE: ${{ inputs.block_type }}
+        BLOCK_DESCRIPTION: ${{ inputs.description }}
+        BLOCK_POST_PROVISIONING: ${{ inputs.post_provisioning }}
+        ASSETS_REPO_URL: ${{ inputs.assets_repository_url }}
+        ASSETS_LOGO_URL: ${{ inputs.assets_logo_url }}
+        EMIT_ASSETS: ${{ inputs.emit_assets }}
+        DEFAULT_DEVICE_TYPE: ${{ inputs.default_device_type }}
+        SUPPORTED_DEVICE_TYPES: ${{ inputs.supported_device_types }}
+        ARCHITECTURES: ${{ inputs.architectures }}
+        PLATFORMS: ${{ inputs.platforms }}
+        SNIFFED_PLATFORMS: ${{ steps.sniff.outputs.platforms }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" render-balena-yml

@@ -1,0 +1,34 @@
+name: Create and push multi-arch Docker manifest
+description: Native manifest/tag/digest policy and descriptor-derived size reporting around fixed Docker buildx argv.
+inputs:
+  image_ref: {description: Fully qualified untagged image reference., required: true}
+  digests_dir: {description: Directory of per-arch lowercase SHA-256 digest filenames., required: true}
+  version_tag: {description: Primary Docker tag., required: true}
+  latest: {description: Also apply latest., required: false, default: 'true'}
+  extra_tags: {description: Newline-separated extra tags; skip empty/hash comments., required: false, default: ''}
+  max_attempts: {description: Manifest create attempts 1-10., required: false, default: '3'}
+  retry_delay_seconds: {description: Retry delay 1-300 seconds., required: false, default: '15'}
+  inspect_after_push: {description: Required human-readable inspect after successful create., required: false, default: 'true'}
+outputs:
+  applied_tags: {description: Deduplicated newline-separated tag list., value: '${{ steps.publish.outputs.applied_tags }}'}
+  digest_count: {description: Number of input per-arch digest files., value: '${{ steps.publish.outputs.digest_count }}'}
+  index_digest: {description: Assessed OCI index digest or empty., value: '${{ steps.publish.outputs.index_digest }}'}
+  per_arch_sizes: {description: Architecture-tab-compressed bytes-tab-digest rows or empty when unassessed., value: '${{ steps.publish.outputs.per_arch_sizes }}'}
+  total_compressed_size_bytes: {description: Sum of assessed descriptor sizes or empty., value: '${{ steps.publish.outputs.total_compressed_size_bytes }}'}
+runs:
+  using: composite
+  steps:
+    - id: publish
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image_ref }}
+        DIGESTS_DIR: ${{ inputs.digests_dir }}
+        VERSION_TAG: ${{ inputs.version_tag }}
+        TAG_LATEST: ${{ inputs.latest }}
+        EXTRA_TAGS: ${{ inputs.extra_tags }}
+        MAX_ATTEMPTS: ${{ inputs.max_attempts }}
+        RETRY_DELAY: ${{ inputs.retry_delay_seconds }}
+        INSPECT_AFTER_PUSH: ${{ inputs.inspect_after_push }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" docker-multiarch-manifest

@@ -1,0 +1,134 @@
+name: Run Docker Scout
+description: Native full preflight and report-presence policy around the unchanged fixed external Docker Scout scanner and SARIF uploader.
+inputs:
+  image: {description: Optional Scout-prefixed image reference., required: false, default: ''}
+  command: {description: Comma-separated allowlisted Scout commands in order., required: false, default: cves}
+  to: {description: Compare image target., required: false, default: ''}
+  to_env: {description: Compare environment target; requires organization., required: false, default: ''}
+  to_latest: {description: Compare latest indexed repository image; requires organization., required: false, default: 'false'}
+  environment: {description: Environment to record into., required: false, default: ''}
+  organization: {description: Docker Scout organization., required: false, default: ''}
+  platform: {description: OCI platform to analyze., required: false, default: ''}
+  severities: {description: Comma-separated allowlisted vulnerability severities., required: false, default: 'critical,high'}
+  only_fixed: {description: Filter to vulnerabilities with a fix., required: false, default: 'false'}
+  only_unfixed: {description: Filter to vulnerabilities without a fix., required: false, default: 'false'}
+  only_cisa_kev: {description: Filter to CISA KEV vulnerabilities., required: false, default: 'false'}
+  ignore_base: {description: Ignore vulnerabilities from base image., required: false, default: 'false'}
+  ignore_unchanged: {description: Ignore unchanged packages in comparison., required: false, default: 'true'}
+  exit_code: {description: Fail on matching vulnerabilities or changes., required: false, default: 'false'}
+  exit_on: {description: Comparison failure conditions vulnerability/policy., required: false, default: ''}
+  sarif_file: {description: Optional repository-relative SARIF output path., required: false, default: ''}
+  sarif_upload: {description: Upload requested report if present; requires caller permission., required: false, default: 'true'}
+  sarif_category: {description: SARIF category., required: false, default: docker-scout}
+  summary: {description: Render external Scout result summary., required: false, default: 'true'}
+  write_comment: {description: External Scout PR comment; requires caller permission., required: false, default: 'true'}
+  keep_previous_comments: {description: Keep previous comments hidden rather than update., required: false, default: 'false'}
+  github_token: {description: 'Optional comment token, defaulting to github.token.', required: false, default: ''}
+  dockerhub_username: {description: Docker Hub username., required: true}
+  dockerhub_token: {description: Docker Hub access token., required: true}
+  registry_username: {description: Optional other-registry username., required: false, default: ''}
+  registry_password: {description: Optional other-registry credential., required: false, default: ''}
+  registry: {description: Optional other-registry host., required: false, default: ''}
+  skip_login: {description: Use existing caller Docker Hub login., required: false, default: 'false'}
+outputs:
+  sarif_file:
+    description: Requested SARIF path, empty when disabled; not proof of scanner success.
+    value: ${{ inputs.sarif_file }}
+runs:
+  using: composite
+  steps:
+    - name: Preflight validation
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        COMMAND: ${{ inputs.command }}
+        TO: ${{ inputs.to }}
+        TO_ENV: ${{ inputs.to_env }}
+        TO_LATEST: ${{ inputs.to_latest }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        ORGANIZATION: ${{ inputs.organization }}
+        PLATFORM: ${{ inputs.platform }}
+        SEVERITIES: ${{ inputs.severities }}
+        ONLY_FIXED: ${{ inputs.only_fixed }}
+        ONLY_UNFIXED: ${{ inputs.only_unfixed }}
+        ONLY_CISA_KEV: ${{ inputs.only_cisa_kev }}
+        IGNORE_BASE: ${{ inputs.ignore_base }}
+        IGNORE_UNCHANGED: ${{ inputs.ignore_unchanged }}
+        EXIT_CODE: ${{ inputs.exit_code }}
+        EXIT_ON: ${{ inputs.exit_on }}
+        SARIF_FILE: ${{ inputs.sarif_file }}
+        SARIF_UPLOAD: ${{ inputs.sarif_upload }}
+        SARIF_CATEGORY: ${{ inputs.sarif_category }}
+        SUMMARY: ${{ inputs.summary }}
+        WRITE_COMMENT: ${{ inputs.write_comment }}
+        KEEP_PREVIOUS_COMMENTS: ${{ inputs.keep_previous_comments }}
+        SKIP_LOGIN: ${{ inputs.skip_login }}
+        DOCKERHUB_USERNAME: ${{ inputs.dockerhub_username }}
+        DOCKERHUB_TOKEN: ${{ inputs.dockerhub_token }}
+        REGISTRY: ${{ inputs.registry }}
+        REGISTRY_USERNAME: ${{ inputs.registry_username }}
+        REGISTRY_PASSWORD: ${{ inputs.registry_password }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-scan-preflight
+    - name: Docker Hub login
+      if: inputs.skip_login != 'true'
+      uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+      with:
+        username: ${{ inputs.dockerhub_username }}
+        password: ${{ inputs.dockerhub_token }}
+    - name: Login to non–Docker Hub registry
+      if: inputs.registry_username != ''
+      uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+      with:
+        registry: ${{ inputs.registry }}
+        username: ${{ inputs.registry_username }}
+        password: ${{ inputs.registry_password }}
+    - name: Pre-fetch Docker Scout binary
+      shell: bash
+      env:
+        SCOUT_VERSION: v1.20.4
+        SCOUT_ACTION_SHA: bacf462e8d090c09660de30a6ccc718035f961e3
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-prefetch
+    - name: Run Docker Scout
+      id: scout
+      uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
+      with:
+        command: ${{ inputs.command }}
+        image: ${{ inputs.image }}
+        to: ${{ inputs.to }}
+        to-env: ${{ inputs.to_env }}
+        to-latest: ${{ inputs.to_latest }}
+        environment: ${{ inputs.environment }}
+        organization: ${{ inputs.organization }}
+        platform: ${{ inputs.platform }}
+        only-severities: ${{ inputs.severities }}
+        only-fixed: ${{ inputs.only_fixed }}
+        only-unfixed: ${{ inputs.only_unfixed }}
+        only-cisa-kev: ${{ inputs.only_cisa_kev }}
+        ignore-base: ${{ inputs.ignore_base }}
+        ignore-unchanged: ${{ inputs.ignore_unchanged }}
+        exit-code: ${{ inputs.exit_code }}
+        exit-on: ${{ inputs.exit_on }}
+        sarif-file: ${{ inputs.sarif_file }}
+        summary: ${{ inputs.summary }}
+        write-comment: ${{ inputs.write_comment }}
+        keep-previous-comments: ${{ inputs.keep_previous_comments }}
+        github-token: ${{ inputs.github_token != '' && inputs.github_token || github.token }}
+    - name: Check SARIF file presence
+      id: sarif_check
+      if: ${{ !cancelled() && inputs.sarif_file != '' && inputs.sarif_upload == 'true' }}
+      shell: bash
+      env:
+        SARIF_FILE: ${{ inputs.sarif_file }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" scout-sarif-presence
+    - name: Upload SARIF to code scanning
+      if: ${{ steps.sarif_check.outputs.exists == 'true' }}
+      uses: github/codeql-action/upload-sarif@7211b7c8077ea37d8641b6271f6a365a22a5fbfa # v4.36.0
+      with:
+        sarif_file: ${{ inputs.sarif_file }}
+        category: ${{ inputs.sarif_category }}

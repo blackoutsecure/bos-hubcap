@@ -1,0 +1,177 @@
+use crate::{append, env, output};
+use automation_application::{
+    admission,
+    report::{self, ReportInput},
+};
+use automation_domain::Severity;
+use chrono::{Datelike, Utc};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+pub fn preflight() -> crate::error::Result<u8> {
+    let mut failed = false;
+    for (name, require, default) in [
+        ("DEFAULT_RUNNER", "REQUIRE_DEFAULT_RUNNER", "true"),
+        ("RUNNER_X64", "REQUIRE_RUNNER_X64", "false"),
+        ("RUNNER_ARM64", "REQUIRE_RUNNER_ARM64", "false"),
+    ] {
+        let value = env(name, "");
+        match admission::runner(&value, env(require, default) == "true") {
+            Ok(detail) => println!("vars.{name}: {detail}"),
+            Err(detail) => {
+                failed = true;
+                eprintln!("::error title=Runner config preflight::vars.{name} {detail}");
+            }
+        }
+    }
+    if failed {
+        eprintln!(
+            "::error title=Runner config preflight::Validation failed. Fix the variables flagged above (Settings -> Variables -> Actions, org or repo scope) and re-run."
+        );
+    } else {
+        println!("Runner config preflight OK.");
+    }
+    Ok(u8::from(failed))
+}
+fn files(root: &Path, out: &mut Vec<PathBuf>) -> crate::error::Result<()> {
+    if !root.is_dir() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            files(&entry.path(), out)?;
+        } else if kind.is_file()
+            && matches!(
+                entry.path().extension().and_then(|s| s.to_str()),
+                Some("yml" | "yaml")
+            )
+        {
+            out.push(entry.path());
+        }
+    }
+    Ok(())
+}
+pub fn pinned() -> crate::error::Result<u8> {
+    let mut paths = vec![];
+    files(Path::new(".github/workflows"), &mut paths)?;
+    files(Path::new(".github/actions"), &mut paths)?;
+    paths.sort();
+    if paths.is_empty() {
+        println!("::notice::No .github action/workflow YAML present — Not Assessed.");
+        return Ok(0);
+    }
+    let list = |name, default| {
+        env(name, default)
+            .lines()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let tags = list("ALLOW_TAG_PIN", "blackoutsecure/bos-automation-hub");
+    let latest = list("ALLOW_LATEST_REPOSITORIES", "");
+    let caller = env("GITHUB_REPOSITORY", "");
+    let mut failed = false;
+    for path in paths {
+        for (line, reference, reason) in
+            admission::unpinned(&std::fs::read_to_string(&path)?, &caller, &tags, &latest)
+        {
+            failed = true;
+            println!(
+                "{}:{line}: {} — {}",
+                path.display(),
+                report::redact(&reference, "***"),
+                report::annotation(&reason)
+            );
+        }
+    }
+    if failed {
+        println!(
+            "::error::Unpinned action references found. Pin every third-party action by SHA (Dependabot will update for you)."
+        );
+    } else {
+        println!("All `uses:` references are SHA-pinned (or local / docker / allow-listed).");
+    }
+    Ok(u8::from(failed))
+}
+pub fn readme() -> crate::error::Result<u8> {
+    let path = env("README_PATH", "README.md");
+    let body = match std::fs::read_to_string(&path) {
+        Ok(v) => v,
+        Err(_) => {
+            eprintln!(
+                "::error title=README header check::README not found at '{}'.",
+                report::annotation(&path)
+            );
+            return Ok(1);
+        }
+    };
+    let profile = env("PROFILE_INPUT", "auto");
+    let exists = |path| Path::new(path).is_file();
+    let profile = if profile == "auto" {
+        if exists("action.yml") || exists("action.yaml") {
+            "marketplace"
+        } else if exists("Dockerfile")
+            || exists("docker-compose.yml")
+            || exists("docker-compose.yaml")
+        {
+            "docker"
+        } else {
+            "generic"
+        }
+    } else {
+        &profile
+    };
+    let audit = admission::readme(&body, profile, &env("EXPECTED_ORG", "blackoutsecure"))?;
+    let now = Utc::now();
+    let report=report::render(ReportInput{title:"Blackout Secure README Header Audit".into(),findings:serde_json::to_value(&audit.findings)?,
+        groups:json!({"RH00":{"title":"Shared badge","blurb":"Present in every generated README regardless of profile"},"RH01":{"title":"Marketplace header","blurb":"Canonical BlackOut Secure Marketplace Action header"},"RH02":{"title":"Docker header","blurb":"Canonical BlackOut Secure Docker Hub header"},"RH03":{"title":"Generic header","blurb":"Minimum heading requirement for repos with no publishing surface"}}),
+        context:json!([{"label":"Profile","value":audit.profile},{"label":"README","value":path}]),policy:json!({}),subject:String::new(),fail_on:"never".into(),
+        footer:"This report was generated by the Blackout Secure README header check, part of `bos-universal-security.yml`.".into(),
+        brand_name:"Blackout Secure".into(),brand_url:"https://blackoutsecure.app".into(),license:"Apache License 2.0".into(),want_policy:false,redact_sensitive:true,placeholder:"***".into(),
+        generated:now.to_rfc3339(),year:now.year(),repository:env("GITHUB_REPOSITORY","unknown/repository"),run_url:String::new(),commit_url:String::new(),reference:String::new()})?;
+    let summary = env("GITHUB_STEP_SUMMARY", "");
+    if !summary.is_empty() {
+        append(&summary, &report.markdown)?;
+    }
+    println!(
+        "Profile: {profile}\nREADME: {path}\n━━ Blackout Secure README Header Audit — outcome: {} ━━",
+        report.outcome
+    );
+    for finding in &audit.findings {
+        println!(
+            "  {} {} {}: {}",
+            finding.id,
+            finding.severity.key(),
+            finding.control,
+            finding.evidence
+        );
+        if matches!(finding.severity, Severity::Fail | Severity::Warn) {
+            println!(
+                "::{} title=README header check,file={}::{}",
+                if finding.severity == Severity::Fail {
+                    "error"
+                } else {
+                    "warning"
+                },
+                report::annotation(&path),
+                report::annotation(&format!(
+                    "{}: {} — {}",
+                    finding.control, finding.evidence, finding.remediation
+                ))
+            );
+        }
+    }
+    for (key, value) in [
+        ("outcome", report.outcome.into()),
+        ("fail_count", audit.counts.fail.to_string()),
+        ("warn_count", audit.counts.warn.to_string()),
+        ("pass_count", audit.counts.pass.to_string()),
+    ] {
+        output(key, &value, None)?;
+    }
+    Ok(u8::from(
+        audit.counts.fail > 0
+            || (env("FAIL_ON_WARNING", "false") == "true" && audit.counts.warn > 0),
+    ))
+}

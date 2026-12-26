@@ -1,0 +1,3 @@
+[alias]
+check-hub = "test --workspace --locked"
+lint-hub = "clippy --workspace --all-targets --locked -- -D warnings"

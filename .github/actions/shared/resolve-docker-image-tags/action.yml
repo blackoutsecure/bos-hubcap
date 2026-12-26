@@ -1,0 +1,88 @@
+name: Resolve Docker image tags
+description: >-
+  Resolve a Docker image version (override, Dockerfile ARG, version file,
+  git tag, or commit SHA) and emit a deduplicated extra-tag list.
+inputs:
+  version_override:
+    description: 'Explicit version. Wins over every other source when set.'
+    required: false
+    default: ''
+  version_source:
+    description: '`auto` | `dockerfile` | `file` | `git_tag` | `sha`. `auto` cascades dockerfile -> file -> git_tag -> sha.'
+    required: false
+    default: auto
+  dockerfile:
+    description: 'Path to the Dockerfile to scan.'
+    required: false
+    default: ./Dockerfile
+  dockerfile_arg:
+    description: 'Name of the Dockerfile ARG that holds the version.'
+    required: false
+    default: APP_VERSION
+  version_file:
+    description: 'Plain-text version file (first non-comment line is the version).'
+    required: false
+    default: VERSION
+  strip_v_prefix:
+    description: 'Strip a leading `v` from the resolved version.'
+    required: false
+    default: 'true'
+  distro:
+    description: 'Optional distro/variant suffix (e.g. `alpine`, `noble`).'
+    required: false
+    default: ''
+  sha_length:
+    description: 'Length of the short commit SHA used in `sha-*` tags (4-40).'
+    required: false
+    default: '12'
+  sha_tag_prefix:
+    description: 'Prefix for the short-SHA tag. Empty disables the tag.'
+    required: false
+    default: 'sha-'
+  include_branch_tag:
+    description: 'When true, append `branch-<sanitised-name>` on branch pushes.'
+    required: false
+    default: 'false'
+  extra_tags:
+    description: 'Caller-supplied newline-separated extra tags. Merged + deduped.'
+    required: false
+    default: ''
+outputs:
+  version:
+    description: 'Resolved image version.'
+    value: ${{ steps.resolve.outputs.version }}
+  short_sha:
+    description: 'Short commit SHA.'
+    value: ${{ steps.resolve.outputs.short_sha }}
+  build_date:
+    description: 'ISO-8601 UTC build timestamp.'
+    value: ${{ steps.resolve.outputs.build_date }}
+  source:
+    description: 'Which source produced the version.'
+    value: ${{ steps.resolve.outputs.source }}
+  extra_tags:
+    description: 'Newline-separated, deduplicated tag list.'
+    value: ${{ steps.resolve.outputs.extra_tags }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        VERSION_OVERRIDE: ${{ inputs.version_override }}
+        VERSION_SOURCE: ${{ inputs.version_source }}
+        DOCKERFILE_PATH: ${{ inputs.dockerfile }}
+        DOCKERFILE_ARG: ${{ inputs.dockerfile_arg }}
+        VERSION_FILE: ${{ inputs.version_file }}
+        STRIP_V_PREFIX: ${{ inputs.strip_v_prefix }}
+        DISTRO: ${{ inputs.distro }}
+        SHA_LENGTH: ${{ inputs.sha_length }}
+        SHA_TAG_PREFIX: ${{ inputs.sha_tag_prefix }}
+        INCLUDE_BRANCH_TAG: ${{ inputs.include_branch_tag }}
+        CALLER_EXTRA_TAGS: ${{ inputs.extra_tags }}
+        COMMIT_SHA: ${{ github.sha }}
+        REF_NAME: ${{ github.ref_name }}
+        REF_TYPE: ${{ github.ref_type }}
+      run: |
+        set -euo pipefail
+        bash "${GITHUB_ACTION_PATH}/../../../../scripts/run-bos-automation.sh" resolve-docker-image-tags
