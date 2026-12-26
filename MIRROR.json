@@ -6,6 +6,15 @@
   "legacy_lock_blob": "54dc4a04fbb4d884cc3f7488c187b30e9ab70ffd",
   "runtime_seed": "bad192dd4cf9c5d780bed9f44e0aa308a7a26d31",
   "legacy_runtime_seed": "3fdcfad1403d6de3570bae452fac49ae132a9ce1",
+  "public_scope": "Seven active caller entry points and their 15-workflow transitive closure; shared actions, native build sources and selected managed payloads only.",
+  "excluded": [
+    "sync-files/config/humanstxt-generator-global-config.json",
+    "sync-files/config/marketplace-kicker-global-config.json",
+    "sync-files/config/playwright-global-config.json",
+    "sync-files/legal/osi-licenses.json",
+    "sync-files/legal/osi-overlay.json",
+    "sync-files/legal/LICENSE-PROPRIETARY"
+  ],
   "workflows": [
     "balena-block-publish",
     "bos-universal-action-test",
@@ -58,7 +67,7 @@
     "Cargo.toml": "Remove the unrelated organization app workspace member.",
     "Cargo.lock": "Prune unrelated workspace dependencies while preserving every retained source version.",
     ".github/workflows/release.yml": "Use explicit string expressions for nested string-typed push/publish inputs.",
-    "sync-files/config/managed-file-sync-global-config.json": "Rebind source links; omit the proprietary-license service and file.",
+    "sync-files/config/managed-file-sync-global-config.json": "Rebind source links; omit proprietary and unselected license-catalogue services and files.",
     "sync-files/config/code-scanning-kit-global-config.json": "Rebind source links to the public mirror.",
     "sync-files/org-profile/README.md": "Rebind source links to the public mirror.",
     "sync-files/workflows/bos-universal-gatekeeper-kicker.yml": "Rebind source links and workflow references to the public mirror; preserve historical mutable selectors."
