@@ -1,0 +1,517 @@
+# Marketplace-compliant release: dev -> main allowlist promotion + GitHub Release.
+#
+# Designed for **GitHub Marketplace Action repos**, where the default
+# branch MUST NOT contain any `.github/workflows/*.yml` files
+# (Marketplace publishing prerequisite, see
+# https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace).
+#
+# Pipeline (three stages):
+#   1. validate  — reruns standard ecosystem checks, verifies generated
+#                  artifacts, and applies Marketplace-specific policy.
+#   2. promote   — `bos-marketplace-kit/.github/actions/promote@v0.1.14`
+#                  copies an allowlisted set of paths from
+#                  `source_branch` to `target_branch`, tags
+#                  `target_branch`. v0.1.3+ also tags the existing
+#                  `target_branch` HEAD when the allowlisted source
+#                  tree already matches (so an operator-driven
+#                  release dispatched after CI-only or workflow-only
+#                  changes still produces a tag and a GitHub Release
+#                  instead of silently no-op'ing).
+#   3. release   — calls `github-release.yml@main` against the new tag
+#                  to render notes and create the GitHub Release.
+#
+# Implementation: the promote primitive lives in the published
+# [bos-marketplace-kit](https://github.com/marketplace/actions/blackout-secure-marketplace-kit)
+# Action. This workflow is the ergonomic layer (toggles for
+# Dependabot / metadata auto-sync, GitHub Release chaining) around
+# it.
+# Trigger model: the managed `bos-universal-marketplace-kicker.yml` caller invokes
+# this workflow manually from the source/default branch (typically `dev`).
+# Keeping promotion operator-driven prevents a normal source-branch push
+# from mutating the curated stable Marketplace branch.
+#
+# Hard constraints enforced by the underlying composite:
+#   * `.github/workflows/**` paths in the allowlist are rejected.
+#   * Existing tags cannot be overwritten.
+#   * `source_branch` and `target_branch` must differ.
+#   * Tag must match SemVer (`vX.Y.Z[-suffix]`).
+name: Marketplace Promotion Release
+
+"on":
+  workflow_call:
+    inputs:
+      # ----- Promotion ------------------------------------------------------
+      source_branch:
+        description: >-
+          Branch to promote FROM (e.g. `dev`). Must exist on origin.
+        required: true
+        type: string
+      target_branch:
+        description: >-
+          Branch to promote TO (e.g. `main`). Created from
+          `source_branch` if it does not exist on origin.
+        required: false
+        type: string
+        default: "main"
+      allowlist_paths:
+        description: >-
+          Newline-separated repo-relative paths to copy from
+          `source_branch` to `target_branch`. Direct listing of
+          `.github/workflows` or paths under it is hard-blocked;
+          listing a PARENT directory (e.g. bare `.github`) is allowed
+          and the `.github/workflows/` subtree is silently stripped
+          from the staged tree before commit. Every listed path MUST
+          exist on `source_branch`. Anything on `target_branch` NOT
+          in the merged allowlist is REMOVED on this commit.
+        required: true
+        type: string
+      include_dependabot_config:
+        description: >-
+          When `true` (default), `.github/dependabot.yml` is
+          auto-appended to the effective allowlist if it exists on
+          `source_branch`. Strongly recommended for Marketplace
+          Action repos because Dependabot reads its config ONLY from
+          the default branch — a `dev`-only `dependabot.yml` is
+          ignored by Dependabot entirely.
+
+          The file is auto-skipped (with a notice) if absent, so this
+          input is safe to leave `true` even on repos that don't use
+          Dependabot.
+        required: false
+        type: boolean
+        default: true
+      include_github_metadata:
+        description: >-
+          When `true`, the following Marketplace-safe `.github/*`
+          metadata files are auto-appended to the effective allowlist
+          if they exist on `source_branch`:
+
+            * `.github/CODEOWNERS`
+            * `.github/FUNDING.yml`
+            * `.github/SECURITY.md`
+            * `.github/CONTRIBUTING.md`
+            * `.github/ISSUE_TEMPLATE`
+            * `.github/PULL_REQUEST_TEMPLATE.md`
+            * `.github/PULL_REQUEST_TEMPLATE`
+
+          Each is skipped silently if absent. Default `false` because
+          most repos either curate these explicitly via
+          `allowlist_paths` or don't use them. Set `true` to opt into
+          the convenience batch.
+        required: false
+        type: boolean
+        default: false
+      extra_sync_paths:
+        description: >-
+          Operator-supplied newline-separated paths merged into the
+          effective allowlist. Same syntax as `allowlist_paths`, BUT
+          entries that don't exist on `source_branch` are silently
+          skipped. Use this for paths that may legitimately be absent
+          on some forks/snapshots.
+
+          Subject to the same hard-block on direct `.github/workflows*`
+          entries; transitive workflow inclusion via a parent
+          directory is silently stripped post-checkout.
+        required: false
+        type: string
+        default: ""
+      tag_name:
+        description: >-
+          Tag to create on the new `target_branch` commit.
+          SemVer (`vX.Y.Z[-suffix]`).
+
+          OPTIONAL: when empty, this workflow auto-resolves to the
+          next-patch bump of the latest stable SemVer tag on
+          `source_branch` (or `v0.1.0` for a never-released repo).
+          Pre-release tags (`vX.Y.Z-suffix`) are intentionally
+          excluded from "latest" for auto-resolve — operators wanting
+          a minor/major bump or any pre-release suffix MUST pass an
+          explicit value here.
+
+          Required-by-convention for the underlying `promote`
+          composite, which validates the SemVer shape; the empty
+          case is handled before the composite runs.
+        required: false
+        type: string
+        default: ""
+      commit_message:
+        description: >-
+          Commit message for the promotion commit. Default
+          `release: <tag_name>`.
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: >-
+          When `true`, validates inputs and stages the diff but does
+          not commit, tag, push, or create a release.
+        required: false
+        type: boolean
+        default: false
+      publish_release:
+        description: >-
+          When `true` (default), publish a GitHub Release after promotion.
+          Set `false` for a promote-only operation that updates the target
+          branch and tag without creating release notes or a GitHub Release.
+        required: false
+        type: boolean
+        default: true
+      require_source_release:
+        description: >-
+          Require a recent published GitHub Release whose tag is reachable
+          from `source_branch` before promotion. Intended for promote-only
+          operations; default false preserves direct reusable-workflow
+          compatibility.
+        required: false
+        type: boolean
+        default: false
+      source_release_max_age_hours:
+        description: "Maximum age of the required source-branch release. Default 168 hours (7 days)."
+        required: false
+        type: number
+        default: 168
+      update_major_tag:
+        description: >-
+          When `true` (default), force-push the floating major tag
+          (e.g. `v1`) to point at the new release commit on every
+          successful promote. Standard Marketplace convention:
+          consumers pin `uses: owner/repo@v1` and automatically
+          receive non-breaking updates. Set `false` to opt out (the
+          immutable `vX.Y.Z` tag is still created).
+
+          Defaults to `true` because every BlackoutSecure Marketplace
+          kit publishes a floating major tag — leaving this `false`
+          (the promote composite's own default) silently strands
+          `@vN` consumers on the previous release.
+        required: false
+        type: boolean
+        default: true
+
+      # ----- GitHub Release publishing (forwarded to github-release.yml) ----
+      release_name:
+        description: "Release title. Defaults to `tag_name`."
+        required: false
+        type: string
+        default: ""
+      release_template_path:
+        description: >-
+          Path to a Markdown release-notes template (resolved on the
+          PROMOTED tag, i.e. the `target_branch` snapshot). Empty uses
+          the bundled default in `render-release-notes`.
+        required: false
+        type: string
+        default: ""
+      release_extra_context:
+        description: "Newline-separated `KEY=VALUE` pairs interpolated into the release notes template."
+        required: false
+        type: string
+        default: ""
+      release_draft:
+        description: "Create the release as a draft."
+        required: false
+        type: boolean
+        default: false
+      release_prerelease:
+        description: "`true`/`false` to force pre-release. Empty lets the renderer auto-detect from `vX.Y.Z-<suffix>`."
+        required: false
+        type: string
+        default: ""
+      release_make_latest:
+        description: "`true`/`false`/`legacy`. Forwarded to softprops/action-gh-release."
+        required: false
+        type: string
+        default: "true"
+      release_generate_notes:
+        description: "Append GitHub's auto-generated PR/contributor notes after the rendered body."
+        required: false
+        type: boolean
+        default: true
+      release_files:
+        description: "Newline-separated globs of artifacts to attach to the release."
+        required: false
+        type: string
+        default: ""
+      release_ai_changelog:
+        description: >-
+          `'true'` to summarize the commit log (between `previous_tag`
+          and `source_branch` HEAD) via GitHub Models inference in the
+          rendered release body. Falls back to a deterministic bash
+          grouping by conventional-commit prefix on any AI failure —
+          releases never block on AI availability. `previous_tag` is
+          auto-resolved by the `Resolve tag` step.
+        required: false
+        type: string
+        default: "false"
+      release_ai_model:
+        description: >-
+          GitHub Models model identifier (e.g. `openai/gpt-4o-mini`).
+          Only consulted when `release_ai_changelog == 'true'`.
+        required: false
+        type: string
+        default: auto
+
+    outputs:
+      target_sha:
+        description: "SHA on `target_branch` after the promotion commit (empty when no-op or dry-run)."
+        value: ${{ jobs.promote.outputs.target_sha }}
+      source_sha:
+        description: "SHA on `source_branch` that was promoted."
+        value: ${{ jobs.promote.outputs.source_sha }}
+      tag_name:
+        description: "Resolved tag name (echoed for caller convenience)."
+        value: ${{ jobs.promote.outputs.tag_name }}
+      promoted:
+        description: "`true` when a new commit + tag were created and pushed."
+        value: ${{ jobs.promote.outputs.promoted }}
+      removed_paths:
+        description: >-
+          Newline-separated list of paths that were present on the
+          OLD `target_branch` tree but were removed by this promote.
+          Includes any Marketplace-violating files that drifted onto
+          `target_branch` since the last promote.
+        value: ${{ jobs.promote.outputs.removed_paths }}
+      removed_violations:
+        description: >-
+          Newline-separated subset of `removed_paths` that matched
+          known Marketplace-prohibited patterns (currently
+          `.github/workflows/**`). Empty when target_branch was
+          already compliant.
+        value: ${{ jobs.promote.outputs.removed_violations }}
+      previous_tag:
+        description: >-
+          Tag that immediately preceded the newly-resolved `tag_name`
+          (e.g. `v1.0.0` when this release is `v1.0.1`). Empty on the
+          first release of a kit. Used downstream as the lower bound
+          for changelog generation.
+        value: ${{ jobs.promote.outputs.previous_tag }}
+      release_url:
+        description: "GitHub Release HTML URL (when the release stage ran)."
+        value: ${{ jobs.release.outputs.release_url }}
+
+permissions:
+  contents: read
+
+concurrency:
+  # Tag-scoped — a re-run for the same version waits in line behind
+  # the previous run rather than racing it (matches `release.yml`).
+  group: release-promote-${{ github.workflow }}-${{ inputs.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Preflight — validate `vars.DEFAULT_RUNNER` once before any downstream
+  # job evaluates its `runs-on:` expression. See README "Runner resolution".
+  # ---------------------------------------------------------------------------
+  preflight-runner-config:
+    name: Preflight (runner config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: blackoutsecure/bos-hub-public/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        with:
+          # Forward all three runner vars so the log shows the full
+          # org-var state, not just the ones this workflow enforces.
+          # The `require_*` flags determine which must be set.
+          default_runner: ${{ vars.DEFAULT_RUNNER }}
+          runner_x64: ${{ vars.RUNNER_X64 }}
+          runner_arm64: ${{ vars.RUNNER_ARM64 }}
+
+  source-release-gate:
+    name: Verify recent source-branch release
+    needs: preflight-runner-config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check release history
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: source-release-gate
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          REQUIRE_SOURCE_RELEASE: ${{ inputs.require_source_release }}
+          MAX_AGE_HOURS: ${{ inputs.source_release_max_age_hours }}
+        with:
+          command: workflow-runtime
+
+  release-validation:
+    name: Standard release validation
+    needs: preflight-runner-config
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bos-universal-release-validation.yml
+    with:
+      checkout_ref: ${{ inputs.source_branch }}
+      expected_tag: ${{ inputs.tag_name }}
+      release_kind: marketplace
+
+  marketplace-validation:
+    name: Marketplace policy validation
+    needs: preflight-runner-config
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bos-universal-marketplace.yml
+    with:
+      checkout_ref: ${{ inputs.source_branch }}
+      action_yml_path: action.yml
+      run_branding_preview: false
+
+  # ---------------------------------------------------------------------------
+  # Stage 1 — promote source_branch -> target_branch (allowlist) + tag.
+  # ---------------------------------------------------------------------------
+  promote:
+    name: Promote and tag
+    needs:
+      [
+        preflight-runner-config,
+        source-release-gate,
+        release-validation,
+        marketplace-validation,
+      ]
+    # Resolves `vars.DEFAULT_RUNNER` (bare label or JSON-array string).
+    # Shape is enforced by `preflight-runner-config`, so no fallback —
+    # see README ("Runner resolution") for the full rationale.
+    runs-on: ${{ fromJSON(startsWith(vars.DEFAULT_RUNNER, '[') && vars.DEFAULT_RUNNER || format('"{0}"', vars.DEFAULT_RUNNER)) }}
+    timeout-minutes: 30
+    permissions:
+      # `contents: write` is required for the push of the promotion
+      # commit + tag. The default `GITHUB_TOKEN` is used; if the
+      # `target_branch` is gated by a ruleset/branch-protection that
+      # excludes `github-actions[bot]` from push, the caller must
+      # bypass via a ruleset bypass actor (recommended) or pass a PAT
+      # via a secret-forwarded checkout.
+      contents: write
+    outputs:
+      target_sha: ${{ steps.promote.outputs.target_sha }}
+      source_sha: ${{ steps.promote.outputs.source_sha }}
+      tag_name: ${{ steps.promote.outputs.tag_name }}
+      promoted: ${{ steps.promote.outputs.promoted }}
+      removed_paths: ${{ steps.promote.outputs.removed_paths }}
+      removed_violations: ${{ steps.promote.outputs.removed_violations }}
+      previous_tag: ${{ steps.resolve_tag.outputs.previous_tag }}
+    steps:
+      - name: Checkout source_branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_branch }}
+          # Full history is required for promotion and tag resolution.
+          fetch-depth: 0
+          # We re-push via the same checkout — persist the bot token.
+          persist-credentials: true
+
+      - name: Resolve tag
+        id: resolve_tag
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/resolve-release-tag@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          bump: patch
+          first_tag: v0.1.0
+
+      - name: Resolve extra allowlist (toggles + operator paths)
+        id: extras
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: promotion-extras
+          INCLUDE_DEPENDABOT: ${{ inputs.include_dependabot_config }}
+          INCLUDE_METADATA: ${{ inputs.include_github_metadata }}
+          EXTRA_SYNC_PATHS: ${{ inputs.extra_sync_paths }}
+        with:
+          command: workflow-runtime
+
+      - name: Promote (allowlist)
+        id: promote
+        # Marketplace promote primitive comes from the published
+        # `bos-marketplace-kit` Action. SHA-pinned per the hub's
+        # GHA pin policy (org/repo@<sha> # vX.Y.Z). Dependabot bumps
+        # both halves in lockstep.
+        #
+        # `tag_name` is the resolved value from the `Resolve tag`
+        # step above (operator-supplied verbatim OR auto-bumped
+        # next-patch) — never `inputs.tag_name` directly, because
+        # that can be empty.
+        uses: blackoutsecure/bos-marketplace-kit/.github/actions/promote@c3ca87e5c5c9d72237ce8ff426a759b0f878de91 # v0.1.28
+        with:
+          source_branch: ${{ inputs.source_branch }}
+          target_branch: ${{ inputs.target_branch }}
+          allowlist_paths: ${{ inputs.allowlist_paths }}
+          extra_allowlist_paths: ${{ steps.extras.outputs.extra_allowlist_paths }}
+          tag_name: ${{ steps.resolve_tag.outputs.tag_name }}
+          commit_message: ${{ inputs.commit_message }}
+          dry_run: ${{ inputs.dry_run }}
+          update_major_tag: ${{ inputs.update_major_tag }}
+
+      - name: Job summary
+        if: always()
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: promotion-summary
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
+          PROMOTED: ${{ steps.promote.outputs.promoted }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+          SOURCE_SHA: ${{ steps.promote.outputs.source_sha }}
+          TARGET_SHA: ${{ steps.promote.outputs.target_sha }}
+          TAG_NAME: ${{ steps.resolve_tag.outputs.tag_name }}
+          AUTO_RESOLVED: ${{ steps.resolve_tag.outputs.auto_resolved }}
+          PREVIOUS_TAG: ${{ steps.resolve_tag.outputs.previous_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REMOVED_PATHS: ${{ steps.promote.outputs.removed_paths }}
+          REMOVED_VIOLATIONS: ${{ steps.promote.outputs.removed_violations }}
+        with:
+          command: workflow-runtime
+
+  # ---------------------------------------------------------------------------
+  # Stage 2 — publish the GitHub Release on the new tag.
+  #
+  # Skipped only when `dry_run: true` or when the promote stage failed.
+  # The promote action always publishes the requested tag on success:
+  #   * a new promotion commit on `main` when the allowlisted source
+  #     tree diverged, OR
+  #   * a tag on the existing `main` HEAD when the allowlisted tree was
+  #     already in sync (e.g. a release dispatched after CI-only or
+  #     test-only changes on `dev`, neither of which are allowlisted).
+  # `promoted == 'true'` therefore reads as "tag exists on origin;
+  # publish the GitHub Release".
+  # ---------------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    needs: promote
+    if: >-
+      ${{ needs.promote.outputs.promoted == 'true'
+      && !inputs.dry_run
+      && inputs.publish_release == true }}
+    permissions:
+      # `contents: write` to publish the GitHub Release tag/body via the
+      # nested `github-release.yml`. `models: read` cascades into the
+      # `publish` job so the renderer can call the GitHub Models
+      # inference API when `ai_changelog: 'true'`. GitHub Actions
+      # validates the cascade at workflow-load time and will refuse
+      # the call (`'models: read' but only allowed 'models: none'`)
+      # if this grant is missing, even when the caller has
+      # `ai_changelog: 'false'` — so the grant is unconditional.
+      contents: write
+      models: read
+    uses: ./.github/workflows/github-release.yml
+    with:
+      tag_name: ${{ needs.promote.outputs.tag_name }}
+      release_name: ${{ inputs.release_name }}
+      template_path: ${{ inputs.release_template_path }}
+      extra_context: ${{ inputs.release_extra_context }}
+      draft: ${{ inputs.release_draft }}
+      prerelease: ${{ inputs.release_prerelease }}
+      make_latest: ${{ inputs.release_make_latest }}
+      generate_release_notes: ${{ inputs.release_generate_notes }}
+      target_commitish: ${{ needs.promote.outputs.target_sha }}
+      files: ${{ inputs.release_files }}
+      # AI changelog wiring. `previous_tag` is the auto-resolved value
+      # from the promote job's `Resolve tag` step — empty on the first
+      # release of a kit (renderer treats that as "skip changelog
+      # section"). `source_branch` is the workflow input (typically
+      # `dev`); the renderer summarizes commits between previous_tag
+      # and the HEAD of this branch via the GitHub Compare API.
+      previous_tag: ${{ needs.promote.outputs.previous_tag }}
+      source_branch: ${{ inputs.source_branch }}
+      ai_changelog: ${{ inputs.release_ai_changelog }}
+      ai_model: ${{ inputs.release_ai_model }}

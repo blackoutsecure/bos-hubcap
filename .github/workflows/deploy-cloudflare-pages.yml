@@ -1,0 +1,947 @@
+name: Cloudflare Pages Deploy
+
+"on":
+  workflow_call:
+    inputs:
+      cloudflare_project_name:
+        description: "Cloudflare Pages project name (lowercase letters, digits, hyphens; 1–58 chars)."
+        required: true
+        type: string
+      deployment_environment:
+        description: >-
+          Optional GitHub Environment to bind the deploy job to. When
+          set, the job runs under that environment and inherits its
+          protection rules (required reviewers, wait timer, branch
+          policy) and environment-scoped secrets. Leave empty to skip
+          environment binding.
+        required: false
+        type: string
+        default: ""
+      site_url:
+        description: >-
+          Canonical site URL (e.g. `https://example.com`). Required when any
+          generator is enabled; otherwise optional and only used for the job
+          summary.
+        required: false
+        type: string
+        default: ""
+      public_dir:
+        description: "Source directory in the caller repo to copy from."
+        required: false
+        type: string
+        default: "."
+      deploy_dir:
+        description: >-
+          Staging directory that gets uploaded to Cloudflare Pages. Created
+          on demand. Must be a repo-relative path.
+        required: false
+        type: string
+        default: "./dist"
+      clean_deploy_dir:
+        description: "Remove `deploy_dir` before staging files."
+        required: false
+        type: boolean
+        default: true
+      copy_files:
+        description: >-
+          Newline-separated list of files (or globs) under `public_dir`
+          to copy into the root of `deploy_dir`. Globs are expanded by the
+          shell; missing entries fail the run.
+        required: false
+        type: string
+        default: ""
+      copy_dirs:
+        description: >-
+          Newline-separated list of directories to copy recursively into
+          `deploy_dir`. Each entry is `SRC` or `SRC:DEST`, where `DEST` is
+          the path inside `deploy_dir` (defaults to the basename of `SRC`).
+          Both paths must be repo-relative and must not contain `..`.
+        required: false
+        type: string
+        default: ""
+      prebuild_command:
+        description: >-
+          Optional shell command run from `working_directory` (or repo root
+          when empty) before files are staged. Useful for `npm ci && npm run build`.
+          ⚠️ SECURITY: this string is executed verbatim under `bash -c`. NEVER
+          interpolate untrusted data into it (PR titles, issue bodies,
+          `github.event.*` strings, repository_dispatch payloads, etc.) —
+          doing so is a shell-injection sink. Only pass commands authored by
+          the calling workflow itself.
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: >-
+          Working directory used for `prebuild_command` and `wrangler-action`.
+          Empty means the repository root.
+        required: false
+        type: string
+        default: ""
+      branch:
+        description: >-
+          Branch to publish to. Cloudflare Pages treats deploys whose branch
+          matches the project's production branch as production; everything
+          else is a preview. Empty defers to wrangler's default
+          (`github.ref_name` on push events, the head ref on PRs).
+        required: false
+        type: string
+        default: ""
+      commit_message:
+        description: "Override the commit message attached to the Pages deploy."
+        required: false
+        type: string
+        default: ""
+      wrangler_version:
+        description: "Pin wrangler to a specific version, range, or tag (e.g. `4`, `^4.0.0`, `latest`). Empty uses the action default."
+        required: false
+        type: string
+        default: ""
+      extra_wrangler_args:
+        description: >-
+          Extra arguments appended (verbatim) to `wrangler pages deploy`.
+          Newlines are converted to spaces. Use with care.
+        required: false
+        type: string
+        default: ""
+      ai_bindings:
+        description: >-
+          JSON array of Workers AI binding names to ensure on the Pages
+          PROJECT, e.g. `["AI"]`. Empty (the default `[]`) skips AI
+          handling entirely. A Workers AI binding is account-level
+          project config (`deployment_configs.<env>.ai_bindings`), NOT
+          something `wrangler pages deploy` sets — so when this is
+          non-empty AND the deploy gate is open, the workflow reconciles
+          the binding via the Cloudflare API immediately BEFORE the
+          wrangler deploy, so the very deployment pushed in this run
+          inherits it. The reconcile is idempotent and additive
+          (requested names are ensured present; bindings already on the
+          project are left untouched), and targets the environment that
+          matches the branch being deployed (production when the branch
+          equals the project's production branch, else preview). On a
+          project's first-ever deploy (project does not exist yet) the
+          reconcile is skipped with a notice and takes effect on the next
+          push. Each name must match `[A-Za-z_][A-Za-z0-9_]*`. Requires
+          a token with `Account → Cloudflare Pages → Edit`: by default
+          reuses `CLOUDFLARE_API_TOKEN`; pass the optional
+          `CLOUDFLARE_PAGES_ADMIN_TOKEN` secret to use a separate token.
+        required: false
+        type: string
+        default: "[]"
+      deploy_artifact_name:
+        description: >-
+          When set, the deploy job downloads the named build artifact
+          (uploaded by an earlier job in the SAME workflow run via
+          `actions/upload-artifact`) into `deploy_dir` instead of staging
+          from the caller's checked-out tree. Use this for pipelines whose
+          build step can't be expressed as a `prebuild_command` string
+          (needs `actions/cache`, sudo apt installs, a different runner
+          SKU, or a long timeout). The generators (`generate_headers`,
+          `generate_sitemap`, etc.) still run AFTER the download, so
+          `_headers`/`sitemap.xml` overlay the artifact contents. Mutually
+          exclusive with `prebuild_command`, `copy_files`, and `copy_dirs`
+          — those are validated as empty when this input is set.
+        required: false
+        type: string
+        default: ""
+      deploy:
+        description: >-
+          `'true'`/`'false'` to force the deploy step. Empty (default) deploys
+          only on push events to the repository's default branch.
+        required: false
+        type: string
+        default: ""
+      runs_on:
+        description: >-
+          Optional runner override for the build/deploy job. When empty
+          (the default), resolves from the org-shared `vars.DEFAULT_RUNNER`.
+          Accepts either a bare label (e.g. `ubuntu-latest`) or a JSON-array
+          string of labels (e.g. `["self-hosted","Linux","ARM64"]`); both
+          shapes are parsed at runtime via `fromJSON` so GHA sees a real
+          label list rather than a single literal string. No silent
+          fallback: `vars.DEFAULT_RUNNER` is validated by the
+          `preflight-runner-config` job (see README.md "Runner
+          configuration") so a job that reaches this stage is
+          guaranteed to evaluate against a valid label set.
+        required: false
+        type: string
+        default: ""
+      checkout_fetch_depth:
+        description: >-
+          `fetch-depth` passed to `actions/checkout`. Defaults to `0`
+          (full history) so generators that derive `<lastmod>` from git
+          have what they need. Set to `1` to speed up shallow clones.
+        required: false
+        type: number
+        default: 0
+
+      # ── Edge cache purge ───────────────────────────────────────────
+      purge_cache:
+        description: >-
+          When `true` (default), purge the entire Cloudflare edge cache
+          for the production zone after a successful deploy, so subsequent
+          requests pull the freshly published assets. Has no effect when
+          the deploy step is skipped. The zone is identified in this
+          order: (1) `vars.CLOUDFLARE_ZONE_ID` if set, (2)
+          `secrets.CLOUDFLARE_ZONE_ID` if configured, (3) auto-resolved
+          from the `site_url` input via the Cloudflare API (requires the
+          API token to carry `Zone:Read`). When none are available the
+          purge is skipped with a notice annotation. Set to `false` to
+          disable purging regardless of zone configuration.
+        required: false
+        type: boolean
+        default: true
+
+      # ── Sitemap generator ──────────────────────────────────────────
+      generate_sitemap:
+        description: "Run the Blackout Secure sitemap generator before deploy."
+        required: false
+        type: boolean
+        default: false
+
+      # ── Generator compliance audit ─────────────────────────────────
+      # The sitemap and security.txt generators each ship a posture audit
+      # (SEO / RFC 9116). The hub supplies org-wide rule severities from
+      # `sync-files/config/*-generator-global-config.json`; these inputs
+      # control the run disposition and where the reports land.
+      generator_audit:
+        description: >-
+          Run the sitemap and security.txt generators' built-in compliance
+          audits and collect their reports. Disabled by default so existing
+          consumers keep byte-identical deploy behaviour.
+        required: false
+        type: boolean
+        default: false
+      generator_audit_fail_on:
+        description: >-
+          Audit exit policy forwarded to both generators: `fail` blocks the
+          deploy on any failing control, `never` keeps the audit advisory.
+        required: false
+        type: string
+        default: "never"
+      generator_audit_artifact_name:
+        description: "Artifact name for the collected generator audit reports."
+        required: false
+        type: string
+        default: "site-compliance-reports"
+
+      # ── robots.txt generator ───────────────────────────────────────
+      generate_robots:
+        description: "Run the Blackout Secure robots.txt generator before deploy."
+        required: false
+        type: boolean
+        default: false
+
+      # ── security.txt generator ─────────────────────────────────────
+      generate_security_txt:
+        description: "Run the Blackout Secure security.txt generator before deploy."
+        required: false
+        type: boolean
+        default: false
+      generate_humans_txt:
+        description: >-
+          Generate `/humans.txt` dynamically during the deploy workflow.
+          When enabled, the file is written into `deploy_dir` after staging
+          and before `_headers` generation.
+        required: false
+        type: boolean
+        default: false
+      security_contact:
+        description: >-
+          `Contact:` value written to `/.well-known/security.txt` (an email
+          address or `https://` URL). Required when `generate_security_txt`
+          is `true`.
+        required: false
+        type: string
+        default: ""
+
+      # ── Web App Manifest generator ─────────────────────────────────
+      generate_manifest:
+        description: "Run the Blackout Secure Web Application Manifest generator before deploy."
+        required: false
+        type: boolean
+        default: false
+      manifest_name:
+        description: "PWA manifest `name`. Required when `generate_manifest` is `true`."
+        required: false
+        type: string
+        default: ""
+      manifest_short_name:
+        description: "PWA manifest `short_name`."
+        required: false
+        type: string
+        default: ""
+      manifest_description:
+        description: "PWA manifest `description`."
+        required: false
+        type: string
+        default: ""
+      manifest_orientation:
+        description: "PWA manifest `orientation` (e.g. `portrait-primary`)."
+        required: false
+        type: string
+        default: ""
+      manifest_theme_color:
+        description: "PWA manifest `theme_color` as a CSS hex colour (`#000` or `#000000`)."
+        required: false
+        type: string
+        default: ""
+      manifest_background_color:
+        description: "PWA manifest `background_color` as a CSS hex colour (`#000` or `#000000`)."
+        required: false
+        type: string
+        default: ""
+      manifest_lang:
+        description: "PWA manifest `lang` (BCP 47 tag, e.g. `en-US`)."
+        required: false
+        type: string
+        default: ""
+      manifest_dir:
+        description: "PWA manifest `dir` (`ltr`, `rtl`, or `auto`)."
+        required: false
+        type: string
+        default: ""
+      manifest_categories:
+        description: "PWA manifest `categories` as a comma-separated list (e.g. `business,productivity`)."
+        required: false
+        type: string
+        default: ""
+      manifest_icons_dir:
+        description: "Directory inside `deploy_dir` to scan for icon files (e.g. `/assets/`)."
+        required: false
+        type: string
+        default: ""
+
+      # ── _redirects generator (hub-local composite action) ───────────
+      generate_redirects:
+        description: "Run the Blackout Secure redirects generator before deploy."
+        required: false
+        type: boolean
+        default: false
+      redirects_custom_rules:
+        description: >-
+          Raw `_redirects` content written verbatim after the
+          autogenerated banner. Use this for site-specific redirect
+          rules; lines starting with `#` are comments. The generator
+          validates Cloudflare Pages redirect limits and writes
+          `<deploy_dir>/_redirects` before deploy.
+        required: false
+        type: string
+        default: ""
+      redirects_replace_existing:
+        description: >-
+          When `false` (default), the generator fails if `_redirects`
+          already exists in `deploy_dir`. Set `true` once you have
+          migrated away from a hand-maintained redirect file.
+        required: false
+        type: boolean
+        default: false
+
+      # ── _headers generator (hub-local composite action) ────────────
+      generate_headers:
+        description: >-
+          Run the hub's `cf-pages-headers-generate` composite action
+          before deploy. Writes `_headers` into `deploy_dir` from
+          composable presets (security, cache, cors-fonts, opkg-feed)
+          plus optional CSP and custom rules. See
+          `.github/actions/cf-pages-headers-generate/action.yml` for
+          full input docs.
+        required: false
+        type: boolean
+        default: false
+      headers_presets:
+        description: >-
+          Comma-separated preset list for the `_headers` generator.
+          Tokens: `security`, `cache`, `cors-fonts`, `opkg-feed`, or
+          `none` (alone, with `headers_custom_rules` for fully custom
+          output). Default `security,cache`.
+        required: false
+        type: string
+        default: "security,cache"
+      headers_csp:
+        description: >-
+          Optional `Content-Security-Policy` value appended to the
+          security preset's `/*` block. Must be a single line
+          (Cloudflare limit: 2000 chars per line).
+        required: false
+        type: string
+        default: ""
+      headers_hsts_max_age:
+        description: >-
+          `Strict-Transport-Security` max-age in seconds. Default
+          `63072000` (2 years, preload-list requirement). Set to `0`
+          to suppress HSTS entirely.
+        required: false
+        type: string
+        default: "63072000"
+      headers_permissions_policy:
+        description: >-
+          `Permissions-Policy` value. Default disables the high-risk
+          feature set a static site never needs. Set empty to omit.
+        required: false
+        type: string
+        default: "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+      headers_cache_html_control:
+        description: >-
+          `Cache-Control` value applied to `/*` by the `cache` preset.
+          Default `public, max-age=0, must-revalidate`.
+        required: false
+        type: string
+        default: "public, max-age=0, must-revalidate"
+      headers_cache_assets_pattern:
+        description: >-
+          Path pattern for the long-cache rule emitted by the `cache`
+          preset. Default `/assets/*`. Override for framework-specific
+          fingerprinted paths (e.g. `/_next/static/*`).
+        required: false
+        type: string
+        default: "/assets/*"
+      headers_cache_assets_control:
+        description: >-
+          `Cache-Control` value applied to `headers_cache_assets_pattern`.
+          Default `public, max-age=31536000, immutable`. Safe ONLY for
+          fingerprinted assets — never apply to mutable paths.
+        required: false
+        type: string
+        default: "public, max-age=31536000, immutable"
+      generate_common_content_headers:
+        description: >-
+          Automatically emit common content headers for staged files
+          when they exist in `deploy_dir`.
+        required: false
+        type: boolean
+        default: true
+      common_security_txt_cache_control:
+        description: >-
+          `Cache-Control` value for `/.well-known/security.txt`.
+        required: false
+        type: string
+        default: "public, max-age=86400"
+      common_robots_txt_cache_control:
+        description: >-
+          `Cache-Control` value for `/robots.txt`.
+        required: false
+        type: string
+        default: "public, max-age=86400"
+      common_sitemap_xml_cache_control:
+        description: >-
+          `Cache-Control` value for `/sitemap.xml`.
+        required: false
+        type: string
+        default: "public, max-age=86400"
+      common_humans_txt_cache_control:
+        description: >-
+          `Cache-Control` value for `/humans.txt`.
+        required: false
+        type: string
+        default: "public, max-age=86400"
+      headers_custom_rules:
+        description: >-
+          Raw `_headers` content appended verbatim AFTER all preset
+          blocks. One URL/path per line followed by `  Name: Value`
+          lines indented with two spaces.
+        required: false
+        type: string
+        default: ""
+      headers_replace_existing:
+        description: >-
+          When `false` (default), the generator fails if `_headers`
+          already exists in `deploy_dir`. Set `true` once you have
+          migrated away from a hand-maintained `_headers` (or
+          permanently once the consumer is fully generator-driven).
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: >-
+          Cloudflare API token. Requires `Account → Cloudflare Pages →
+          Edit` for the deploy step, plus `Zone → Cache Purge → Purge`
+          on the target zone when `purge_cache` is enabled. The same
+          token can carry both scopes.
+        required: true
+      CLOUDFLARE_PAGES_ADMIN_TOKEN:
+        description: >-
+          Optional dedicated token for the Workers AI binding reconcile
+          (`ai_bindings`). Requires `Account → Cloudflare Pages → Edit`.
+          When omitted, the reconcile reuses `CLOUDFLARE_API_TOKEN`
+          (which already carries Pages:Edit for the deploy). Provide this
+          only when you want the binding reconcile to run under a
+          separate, independently-rotatable token from the deploy.
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        description: >-
+          Optional account ID override. Prefer `vars.CLOUDFLARE_ACCOUNT_ID`
+          because account IDs are public Cloudflare identifiers, not
+          secrets, and storing them as secrets masks the value from
+          downstream jobs reading `needs.<job>.outputs.account_id`.
+          When neither this value nor the var is set, the workflow
+          auto-resolves the account via `GET /accounts` against
+          `CLOUDFLARE_API_TOKEN`. An account-scoped Pages:Edit token
+          returns exactly one account, so the lookup is unambiguous.
+          Provide it explicitly only when the token can access multiple
+          accounts, or to skip the lookup round trip on every run.
+        required: false
+      CLOUDFLARE_ZONE_ID:
+        description: >-
+          Optional zone ID override. Prefer `vars.CLOUDFLARE_ZONE_ID`
+          because zone IDs are public Cloudflare identifiers. The
+          cache-purge step auto-resolves the zone from the `site_url`
+          input via the Cloudflare API when neither the var nor the
+          secret is set, so most callers can leave it empty and just
+          ensure their `CLOUDFLARE_API_TOKEN` carries `Zone → Zone →
+          Read`. Provide it explicitly only when the API token cannot
+          be widened, or to skip the lookup round trip on every run.
+        required: false
+    outputs:
+      deployed:
+        description: "`true` when wrangler actually pushed a deploy."
+        value: ${{ jobs.deploy.outputs.deployed }}
+      deployment_url:
+        description: "Primary deployment URL returned by wrangler-action."
+        value: ${{ jobs.deploy.outputs.deployment_url }}
+      deployment_id:
+        description: "Cloudflare Pages deployment ID."
+        value: ${{ jobs.deploy.outputs.deployment_id }}
+      deployment_alias_url:
+        description: "Pages deployment alias URL (set on preview/branch deploys)."
+        value: ${{ jobs.deploy.outputs.deployment_alias_url }}
+      environment:
+        description: "Cloudflare Pages environment (`production` or `preview`)."
+        value: ${{ jobs.deploy.outputs.environment }}
+      account_id:
+        description: >-
+          Resolved Cloudflare account ID. Prefer `vars.CLOUDFLARE_ACCOUNT_ID`
+          when set; otherwise use the secret override if provided, or
+          auto-resolve via `GET /accounts`. When sourced from a secret,
+          the runner auto-masks it and this output can arrive empty in
+          downstream jobs reading `needs.<job>.outputs.account_id`.
+        value: ${{ jobs.deploy.outputs.account_id }}
+      purged:
+        description: "`true` when the post-deploy zone cache purge ran successfully; `false` when skipped or failed."
+        value: ${{ jobs.deploy.outputs.purged }}
+      ai_bindings:
+        description: >-
+          JSON array of the Workers AI binding names present on the
+          target environment after the reconcile. Empty `[]` when no
+          `ai_bindings` were requested or the reconcile was skipped.
+        value: ${{ jobs.deploy.outputs.ai_bindings }}
+
+permissions:
+  contents: read
+
+concurrency:
+  # Cloudflare Pages serialises deploys per project; never cancel an in-flight push.
+  group: cloudflare-pages-${{ github.workflow }}-${{ inputs.cloudflare_project_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Preflight — validate `vars.DEFAULT_RUNNER` once before any downstream job
+  # evaluates its `runs-on:` expression. See release.yml for full rationale.
+  # ---------------------------------------------------------------------------
+  preflight-runner-config:
+    name: Preflight (runner config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: blackoutsecure/bos-hub-public/.github/actions/shared/preflight-runner-config@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          # Forward all three runner vars so the log shows the full
+          # org-var state, not just the ones this workflow enforces.
+          # The `require_*` flags determine which must be set.
+          default_runner: ${{ vars.DEFAULT_RUNNER }}
+          runner_x64: ${{ vars.RUNNER_X64 }}
+          runner_arm64: ${{ vars.RUNNER_ARM64 }}
+
+  deploy:
+    name: Build & deploy to Cloudflare Pages
+    needs: preflight-runner-config
+    # Resolve runner: explicit `inputs.runs_on` override beats org-shared
+    # `vars.DEFAULT_RUNNER`. Presence and shape of `vars.DEFAULT_RUNNER`
+    # are enforced by `preflight-runner-config` — see README.md ("Runner
+    # configuration") for the full rationale. The `fromJSON` + `startsWith`
+    # dance supports both bare-label and JSON-array shapes.
+    runs-on: ${{ fromJSON(startsWith(inputs.runs_on || vars.DEFAULT_RUNNER, '[') && (inputs.runs_on || vars.DEFAULT_RUNNER) || format('"{0}"', inputs.runs_on || vars.DEFAULT_RUNNER)) }}
+    timeout-minutes: 30
+    environment: ${{ inputs.deployment_environment }}
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+      # Hoist inputs that several steps read so they live in one place
+      # and never get expanded inline inside `run:` bodies.
+      PROJECT_NAME: ${{ inputs.cloudflare_project_name }}
+      DEPLOYMENT_ENVIRONMENT: ${{ inputs.deployment_environment }}
+      SITE_URL: ${{ inputs.site_url }}
+      PUBLIC_DIR: ${{ inputs.public_dir }}
+      DEPLOY_DIR: ${{ inputs.deploy_dir }}
+      WORKING_DIRECTORY: ${{ inputs.working_directory }}
+      BRANCH: ${{ inputs.branch }}
+      DEPLOY_OVERRIDE: ${{ inputs.deploy }}
+      WRANGLER_VERSION: ${{ inputs.wrangler_version }}
+      # Cloudflare account/zone IDs: prefer `vars.*` (public identifiers,
+      # no runner masking, can flow through `GITHUB_OUTPUT` to downstream
+      # jobs); use `secrets.*` only when explicitly configured.
+      # Secrets get auto-masked by the runner — validation still works,
+      # but `needs.<job>.outputs.account_id` may arrive empty.
+      ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID    || secrets.CLOUDFLARE_ZONE_ID }}
+    outputs:
+      deployed: ${{ steps.gate.outputs.deploy }}
+      deployment_url: ${{ steps.deploy.outputs.deployment-url }}
+      deployment_id: ${{ steps.deploy.outputs.pages-deployment-id }}
+      deployment_alias_url: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+      environment: ${{ steps.deploy.outputs.pages-environment }}
+      account_id: ${{ steps.account.outputs.value }}
+      purged: ${{ steps.purge.outputs.purged || 'false' }}
+      ai_bindings: ${{ steps.ai_bindings.outputs.bindings || '[]' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.checkout_fetch_depth }}
+          persist-credentials: false
+
+      # `cloudflare/wrangler-action` installs wrangler via `npm install -g`
+      # and needs Node + npm on PATH. GitHub-hosted runners ship Node,
+      # but self-hosted runners (e.g. balena-deployed actions-runner
+      # containers) typically don't — set up Node explicitly so the hub
+      # workflow is runner-agnostic. Idempotent on GitHub-hosted runners.
+      # Also covers `prebuild_command` callers that run `npm ci`.
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22" # current LTS; wrangler 4 supports 18/20/22
+
+      # Account ID resolution: prefer the inherited `env.ACCOUNT_ID`
+      # (set from `vars.*` or a configured secret at the job level).
+      # When neither is set, look the account up via `GET /accounts`.
+      - name: Auto-resolve Cloudflare account ID
+        id: account_autoresolve
+        if: env.ACCOUNT_ID == ''
+        env:
+          API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-account
+      - name: Resolve & validate Cloudflare account ID
+        id: account
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/cloudflare-resolve-id@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          value: ${{ env.ACCOUNT_ID || steps.account_autoresolve.outputs.value }}
+          kind: account
+
+      - name: Preflight validation
+        env:
+          GENERATE_SITEMAP: "${{ inputs.generate_sitemap }}"
+          GENERATE_ROBOTS: "${{ inputs.generate_robots }}"
+          GENERATE_SECURITY_TXT: "${{ inputs.generate_security_txt }}"
+          GENERATE_HUMANS_TXT: "${{ inputs.generate_humans_txt }}"
+          GENERATE_MANIFEST: "${{ inputs.generate_manifest }}"
+          GENERATE_HEADERS: "${{ inputs.generate_headers }}"
+          SECURITY_CONTACT: "${{ inputs.security_contact }}"
+          MANIFEST_NAME: "${{ inputs.manifest_name }}"
+          MANIFEST_THEME_COLOR: "${{ inputs.manifest_theme_color }}"
+          MANIFEST_BACKGROUND_COLOR: "${{ inputs.manifest_background_color }}"
+          MANIFEST_DIR: "${{ inputs.manifest_dir }}"
+          MANIFEST_LANG: "${{ inputs.manifest_lang }}"
+          MANIFEST_ORIENTATION: "${{ inputs.manifest_orientation }}"
+          HEADERS_PRESETS: "${{ inputs.headers_presets }}"
+          HEADERS_HSTS_MAX_AGE: "${{ inputs.headers_hsts_max_age }}"
+          HEADERS_CACHE_ASSETS_PATTERN: "${{ inputs.headers_cache_assets_pattern }}"
+          CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"
+          DEPLOY_ARTIFACT_NAME: "${{ inputs.deploy_artifact_name }}"
+          PREBUILD_COMMAND: "${{ inputs.prebuild_command }}"
+          COPY_FILES: "${{ inputs.copy_files }}"
+          COPY_DIRS: "${{ inputs.copy_dirs }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-workflow-preflight
+      - name: Resolve deploy gate
+        id: gate
+        env:
+          EVENT_NAME: "${{ github.event_name }}"
+          REF: "${{ github.ref }}"
+          DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-deploy-gate
+      # Fail fast when the target Pages project does not exist yet —
+      # BEFORE the (potentially expensive) prebuild/clone runs and
+      # before wrangler emits a confusing error or creates an
+      # unintended project. Only enforced on an actual deploy; gate-off
+      # runs (e.g. non-default-branch pushes) skip the API call.
+      - name: Verify Cloudflare Pages project exists
+        id: project
+        if: steps.gate.outputs.deploy == 'true'
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/cloudflare-project-exists@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          account_id: ${{ steps.account.outputs.value }}
+          project_name: ${{ inputs.cloudflare_project_name }}
+          api_token: ${{ secrets.CLOUDFLARE_PAGES_ADMIN_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Run prebuild command
+        if: inputs.prebuild_command != '' && inputs.deploy_artifact_name == ''
+        env:
+          PREBUILD_COMMAND: "${{ inputs.prebuild_command }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-prebuild
+      - name: Stage deploy directory
+        if: inputs.deploy_artifact_name == ''
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/stage-deploy-dir@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          public_dir: ${{ inputs.public_dir }}
+          deploy_dir: ${{ inputs.deploy_dir }}
+          clean: ${{ inputs.clean_deploy_dir }}
+          copy_files: ${{ inputs.copy_files }}
+          copy_dirs: ${{ inputs.copy_dirs }}
+
+      # ─── Artifact mode (mutually exclusive with stage-deploy-dir) ───
+      # Used when an upstream build job in the SAME workflow run produces
+      # the static site (e.g. an OpenWrt SDK build with `actions/cache`
+      # and sudo apt deps that don't fit a `prebuild_command` string).
+      # We honour `clean_deploy_dir` ourselves so the download step sees
+      # a freshly-created directory; the artifact name shape is validated
+      # in the preflight step above.
+      - name: Prepare deploy directory (artifact mode)
+        if: inputs.deploy_artifact_name != ''
+        env:
+          CLEAN: "${{ inputs.clean_deploy_dir }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-prepare-artifact
+      - name: Download deploy artifact
+        if: inputs.deploy_artifact_name != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.deploy_artifact_name }}
+          path: ${{ inputs.deploy_dir }}
+
+      # ──────────────────────────────────────────────────────────────
+      # Generators (each opt-in). Pinned by SHA — Dependabot bumps
+      # them together with the rest of the actions in this repo.
+      # ──────────────────────────────────────────────────────────────
+
+      # Org-wide audit policy for the site generators (sitemap, robots.txt,
+      # security.txt, web app manifest).
+      # Sparse-checked-out next to the deploy tree so the generators can
+      # merge it beneath any repository-level config the consumer ships.
+      - name: Checkout generator audit policy
+        if:
+          inputs.generator_audit && (inputs.generate_sitemap || inputs.generate_security_txt
+          || inputs.generate_robots || inputs.generate_manifest)
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-audit-policy
+
+      - name: Generate sitemap
+        if: inputs.generate_sitemap
+        uses: blackoutsecure/bos-sitemap-generator@fee1be2a6770cd2ee4b6424ccb67ab1ff6bf554a # v1.0.2
+        with:
+          site_url: ${{ inputs.site_url }}
+          public_dir: ${{ inputs.deploy_dir }}
+          enable_audit: ${{ inputs.generator_audit }}
+          use_global_config: ${{ inputs.generator_audit && 'true' || 'false' }}
+          global_config_path: hub-generator-config/sync-files/config/sitemap-generator-global-config.json
+          audit_fail_on: ${{ inputs.generator_audit && inputs.generator_audit_fail_on || '' }}
+          sarif_output: ${{ inputs.generator_audit && 'generator-audit/sitemap-audit.sarif' || '' }}
+          report_json: ${{ inputs.generator_audit && 'generator-audit/sitemap-audit.json' || '' }}
+          recommendations_json: ${{ inputs.generator_audit && 'generator-audit/sitemap-recommendations.json' || '' }}
+
+      - name: Generate Web App Manifest
+        if: inputs.generate_manifest
+        uses: blackoutsecure/bos-web-application-manifest-generator@80a4378040f636d8ce2941026f47aad22bb75256 # v1.0.8
+        with:
+          name: ${{ inputs.manifest_name }}
+          short_name: ${{ inputs.manifest_short_name }}
+          description: ${{ inputs.manifest_description }}
+          orientation: ${{ inputs.manifest_orientation }}
+          theme_color: ${{ inputs.manifest_theme_color }}
+          background_color: ${{ inputs.manifest_background_color }}
+          lang: ${{ inputs.manifest_lang }}
+          dir: ${{ inputs.manifest_dir }}
+          categories: ${{ inputs.manifest_categories }}
+          public_dir: ${{ inputs.deploy_dir }}
+          icons_dir: ${{ inputs.manifest_icons_dir }}
+          enable_audit: ${{ inputs.generator_audit }}
+          use_global_config: ${{ inputs.generator_audit && 'true' || 'false' }}
+          global_config_path: hub-generator-config/sync-files/config/web-manifest-generator-global-config.json
+          audit_fail_on: ${{ inputs.generator_audit && inputs.generator_audit_fail_on || '' }}
+          sarif_output: ${{ inputs.generator_audit && 'generator-audit/web-manifest-audit.sarif' || '' }}
+          report_json: ${{ inputs.generator_audit && 'generator-audit/web-manifest-audit.json' || '' }}
+          recommendations_json: ${{ inputs.generator_audit && 'generator-audit/web-manifest-recommendations.json' || '' }}
+
+      - name: Generate _redirects
+        if: inputs.generate_redirects
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/cf-pages-redirects-generate@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          output_dir: ${{ inputs.deploy_dir }}
+          site_url: ${{ inputs.site_url }}
+          custom_rules: ${{ inputs.redirects_custom_rules }}
+          replace_existing: ${{ inputs.redirects_replace_existing }}
+
+      - name: Generate robots.txt
+        if: inputs.generate_robots
+        uses: blackoutsecure/bos-robotstxt-generator@0a4523ab7fd22579799d5406247f7724b6728293 # v1.2.0
+        with:
+          site_url: ${{ inputs.site_url }}
+          public_dir: ${{ inputs.deploy_dir }}
+          enable_audit: ${{ inputs.generator_audit }}
+          use_global_config: ${{ inputs.generator_audit && 'true' || 'false' }}
+          global_config_path: hub-generator-config/sync-files/config/robotstxt-generator-global-config.json
+          audit_fail_on: ${{ inputs.generator_audit && inputs.generator_audit_fail_on || '' }}
+          sarif_output: ${{ inputs.generator_audit && 'generator-audit/robotstxt-audit.sarif' || '' }}
+          report_json: ${{ inputs.generator_audit && 'generator-audit/robotstxt-audit.json' || '' }}
+          recommendations_json: ${{ inputs.generator_audit && 'generator-audit/robotstxt-recommendations.json' || '' }}
+
+      - name: Generate security.txt
+        if: inputs.generate_security_txt
+        uses: blackoutsecure/bos-securitytxt-generator@7ca9d802b9ff2fff07e4e514c72cc8f241b2494f # v1.2.0
+        with:
+          security_contact: ${{ inputs.security_contact }}
+          site_url: ${{ inputs.site_url }}
+          public_dir: ${{ inputs.deploy_dir }}
+          enable_audit: ${{ inputs.generator_audit }}
+          use_global_config: ${{ inputs.generator_audit && 'true' || 'false' }}
+          global_config_path: hub-generator-config/sync-files/config/securitytxt-generator-global-config.json
+          audit_fail_on: ${{ inputs.generator_audit && inputs.generator_audit_fail_on || '' }}
+          sarif_output: ${{ inputs.generator_audit && 'generator-audit/securitytxt-audit.sarif' || '' }}
+          report_json: ${{ inputs.generator_audit && 'generator-audit/securitytxt-audit.json' || '' }}
+          recommendations_json: ${{ inputs.generator_audit && 'generator-audit/securitytxt-recommendations.json' || '' }}
+
+      # Emits humanstxt.org-standard field names under the standard TEAM,
+      # THANKS, and SITE banners so the file satisfies the same controls
+      # `bos-humanstxt-generator` audits. Swap this block for that action
+      # once it publishes a taggable release the pin bumper can track.
+      - name: Generate humans.txt
+        if: inputs.generate_humans_txt
+        env:
+          SITE_URL: "${{ inputs.site_url }}"
+          DEPLOY_DIR: "${{ inputs.deploy_dir }}"
+          REPO: "${{ github.repository }}"
+          OWNER: "${{ github.repository_owner }}"
+          RUN_ID: "${{ github.run_id }}"
+          SERVER_URL: "${{ github.server_url }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-humans
+      # This Hub action is pinned independently of the caller's workflow.
+      # It runs LAST among the generators so
+      # `_headers` lands in the staged deploy dir after every other
+      # generator-emitted asset is in place.
+      - name: Generate _headers
+        if: inputs.generate_headers
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/cf-pages-headers-generate@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          output_dir: "${{ inputs.deploy_dir }}"
+          presets: "${{ inputs.headers_presets }}"
+          csp: "${{ inputs.headers_csp }}"
+          hsts_max_age: "${{ inputs.headers_hsts_max_age }}"
+          permissions_policy: "${{ inputs.headers_permissions_policy }}"
+          cache_html_control: "${{ inputs.headers_cache_html_control }}"
+          cache_assets_pattern: "${{ inputs.headers_cache_assets_pattern }}"
+          cache_assets_control: "${{ inputs.headers_cache_assets_control }}"
+          generate_common_content_headers: "${{ inputs.generate_common_content_headers }}"
+          common_security_txt_cache_control:
+            "${{ inputs.common_security_txt_cache_control
+            }}"
+          common_robots_txt_cache_control: "${{ inputs.common_robots_txt_cache_control }}"
+          common_sitemap_xml_cache_control:
+            "${{ inputs.common_sitemap_xml_cache_control
+            }}"
+          common_humans_txt_cache_control: "${{ inputs.common_humans_txt_cache_control }}"
+          custom_rules: "${{ inputs.headers_custom_rules }}"
+          replace_existing: "${{ inputs.headers_replace_existing }}"
+
+      # Audit reports live outside `deploy_dir`, so they are collected as a
+      # build artifact rather than published with the site.
+      - name: Upload generator audit reports
+        if: inputs.generator_audit && always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: "${{ inputs.generator_audit_artifact_name }}"
+          path: generator-audit/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # ──────────────────────────────────────────────────────────────
+      # Workers AI bindings (opt-in via `ai_bindings`). Reconciled on the
+      # Pages PROJECT via the Cloudflare API immediately BEFORE the
+      # wrangler deploy, so the deployment pushed in this run inherits the
+      # binding. Idempotent + additive; skips cleanly on a project's
+      # first-ever deploy (project not created yet). Uses the dedicated
+      # admin token when supplied, else the deploy token.
+      # ──────────────────────────────────────────────────────────────
+      - name: Reconcile Workers AI bindings
+        id: ai_bindings
+        if:
+          steps.gate.outputs.deploy == 'true' && inputs.ai_bindings != '' && inputs.ai_bindings
+          != '[]'
+        env:
+          API_TOKEN:
+            "${{ secrets.CLOUDFLARE_PAGES_ADMIN_TOKEN || secrets.CLOUDFLARE_API_TOKEN
+            }}"
+          ACCOUNT_ID: "${{ steps.account.outputs.value }}"
+          AI_BINDINGS: "${{ inputs.ai_bindings }}"
+          REF_NAME: "${{ github.ref_name }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-ai-bindings
+      - name: Compose wrangler command
+        id: cmd
+        if: steps.gate.outputs.deploy == 'true'
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/cloudflare-pages-compose-command@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          deploy_dir: ${{ inputs.deploy_dir }}
+          project_name: ${{ inputs.cloudflare_project_name }}
+          branch: ${{ inputs.branch }}
+          commit_message: ${{ inputs.commit_message }}
+          extra_args: ${{ inputs.extra_wrangler_args }}
+
+      - name: Deploy to Cloudflare Pages
+        id: deploy
+        if: steps.gate.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ steps.account.outputs.value }}
+          wranglerVersion: ${{ inputs.wrangler_version }}
+          workingDirectory: ${{ inputs.working_directory }}
+          command: ${{ steps.cmd.outputs.command }}
+
+      - name: Resolve cache-purge gate
+        id: purge_gate
+        if: always()
+        env:
+          DEPLOY_GATE: "${{ steps.gate.outputs.deploy }}"
+          DEPLOY_OUTCOME: "${{ steps.deploy.outcome }}"
+          PURGE_REQUESTED: "${{ inputs.purge_cache }}"
+          SITE_URL: "${{ inputs.site_url }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-purge-gate
+      - name: Purge Cloudflare zone cache
+        id: purge
+        if: steps.purge_gate.outputs.purge == 'true'
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/cloudflare-zone-purge@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          zone_id: ${{ env.ZONE_ID }}
+          site_url: ${{ inputs.site_url }}
+          api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Job summary
+        if: always()
+        env:
+          DEPLOYED: "${{ steps.gate.outputs.deploy }}"
+          DEPLOYMENT_URL: "${{ steps.deploy.outputs.deployment-url }}"
+          DEPLOYMENT_ID: "${{ steps.deploy.outputs.pages-deployment-id }}"
+          DEPLOYMENT_ALIAS: "${{ steps.deploy.outputs.pages-deployment-alias-url }}"
+          PAGES_ENVIRONMENT: "${{ steps.deploy.outputs.pages-environment }}"
+          PURGE_DECISION: "${{ steps.purge_gate.outputs.purge }}"
+          PURGE_REASON: "${{ steps.purge_gate.outputs.reason }}"
+          PURGED: "${{ steps.purge.outputs.purged }}"
+          PURGE_HTTP: "${{ steps.purge.outputs.http_code }}"
+          DEPLOY_OUTCOME: "${{ steps.deploy.outcome }}"
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        with:
+          command: pages-summary

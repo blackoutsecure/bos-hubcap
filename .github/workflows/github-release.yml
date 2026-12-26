@@ -1,0 +1,243 @@
+name: GitHub Release Publisher
+
+"on":
+  workflow_call:
+    inputs:
+      tag_name:
+        description: "Release tag (e.g. `v1.2.3`). Required."
+        required: true
+        type: string
+      release_name:
+        description: "Release title. Defaults to `tag_name`."
+        required: false
+        type: string
+        default: ""
+      version:
+        description: "Resolved version (typically `tag_name` minus leading `v`). Auto-derived when empty."
+        required: false
+        type: string
+        default: ""
+      image_ref:
+        description: >-
+          Optional fully qualified image reference (e.g. `docker.io/ns/img`).
+          When set, a "Docker images" section with `docker pull` examples is
+          included in the release body.
+        required: false
+        type: string
+        default: ""
+      platforms:
+        description: "Comma-separated platform list (e.g. `linux/amd64,linux/arm64`)."
+        required: false
+        type: string
+        default: ""
+      template_path:
+        description: >-
+          Path to a Markdown template inside the caller repo. Empty uses
+          the bundled default.
+        required: false
+        type: string
+        default: ""
+      extra_context:
+        description: >-
+          Newline-separated `KEY=VALUE` pairs interpolated into the
+          template as `{{ KEY }}`.
+        required: false
+        type: string
+        default: ""
+      draft:
+        description: "Create the release as a draft."
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        description: >-
+          `true`/`false` to force pre-release flag. Empty (default) lets
+          render-release-notes auto-detect from `vX.Y.Z-<suffix>`.
+        required: false
+        type: string
+        default: ""
+      make_latest:
+        description: "`true`/`false`/`legacy`. Forwarded to softprops/action-gh-release."
+        required: false
+        type: string
+        default: "true"
+      generate_release_notes:
+        description: >-
+          Append GitHub's auto-generated PR/contributor notes after the
+          rendered template body.
+        required: false
+        type: boolean
+        default: true
+      target_commitish:
+        description: "Branch or commit the tag points at. Defaults to the workflow ref."
+        required: false
+        type: string
+        default: ""
+      files:
+        description: "Newline-separated globs of artifacts to attach to the release."
+        required: false
+        type: string
+        default: ""
+      previous_tag:
+        description: >-
+          Previous release tag for changelog generation (e.g. `v1.0.0`).
+          Forwarded verbatim to `render-release-notes`. Empty disables
+          the changelog section.
+        required: false
+        type: string
+        default: ""
+      source_branch:
+        description: >-
+          Source branch the feature commits live on (typically `dev`).
+          Forwarded to `render-release-notes`. The changelog summarizes
+          commits between `previous_tag` and the HEAD of this branch.
+          Empty disables the changelog section.
+        required: false
+        type: string
+        default: ""
+      ai_changelog:
+        description: >-
+          `'true'` to summarize the commit log via GitHub Models
+          inference. Requires the calling workflow to grant
+          `models: read`. Falls back to a deterministic bash grouping
+          on any AI failure — releases never block on AI availability.
+        required: false
+        type: string
+        default: "false"
+      ai_model:
+        description: >-
+          GitHub Models model identifier (e.g. `openai/gpt-4o-mini`).
+          Only consulted when `ai_changelog == 'true'`.
+        required: false
+        type: string
+        default: auto
+    outputs:
+      release_id:
+        description: "GitHub Release ID."
+        value: ${{ jobs.publish.outputs.release_id }}
+      release_url:
+        description: "HTML URL of the published release."
+        value: ${{ jobs.publish.outputs.release_url }}
+      prerelease:
+        description: "Resolved pre-release flag (`true`/`false`)."
+        value: ${{ jobs.publish.outputs.prerelease }}
+
+permissions:
+  contents: read
+
+concurrency:
+  # GitHub Releases are tag-scoped; never cancel an in-flight publish.
+  group: github-release-${{ github.workflow }}-${{ inputs.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Preflight — validate `vars.DEFAULT_RUNNER` once before any downstream job
+  # evaluates its `runs-on:` expression. See release.yml for full rationale.
+  # ---------------------------------------------------------------------------
+  preflight-runner-config:
+    name: Preflight (runner config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: blackoutsecure/bos-hub-public/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        with:
+          # Forward all three runner vars so the log shows the full
+          # org-var state, not just the ones this workflow enforces.
+          # The `require_*` flags determine which must be set.
+          default_runner: ${{ vars.DEFAULT_RUNNER }}
+          runner_x64: ${{ vars.RUNNER_X64 }}
+          runner_arm64: ${{ vars.RUNNER_ARM64 }}
+
+  publish:
+    name: Publish GitHub Release
+    needs: preflight-runner-config
+    # Resolves `vars.DEFAULT_RUNNER` (bare label or JSON-array string).
+    # Both presence and shape are enforced by `preflight-runner-config`,
+    # so this expression has no fallback — see README.md ("Runner
+    # configuration") for the full rationale.
+    runs-on: ${{ fromJSON(startsWith(vars.DEFAULT_RUNNER, '[') && vars.DEFAULT_RUNNER || format('"{0}"', vars.DEFAULT_RUNNER)) }}
+    timeout-minutes: 30
+    permissions:
+      # `contents: write` to publish the GitHub Release; `models: read`
+      # so the render-release-notes step can call the GitHub Models
+      # inference API when `ai_changelog: 'true'`. Granting `models:
+      # read` unconditionally is fine — it's a no-op when AI is off, and
+      # opt-in everywhere upstream so this default never makes the
+      # workflow more permissive than the caller asked for.
+      contents: write
+      models: read
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+      release_url: ${{ steps.release.outputs.url }}
+      prerelease: ${{ steps.prerelease.outputs.value }}
+    steps:
+      - name: Preflight validation
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: github-release-preflight
+          TAG_NAME: ${{ inputs.tag_name }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          MAKE_LATEST: ${{ inputs.make_latest }}
+        with:
+          command: workflow-runtime
+
+      - name: Checkout caller repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render release body
+        id: render
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/render-release-notes@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          version: ${{ inputs.version }}
+          release_name: ${{ inputs.release_name }}
+          image_ref: ${{ inputs.image_ref }}
+          platforms: ${{ inputs.platforms }}
+          template_path: ${{ inputs.template_path }}
+          extra_context: ${{ inputs.extra_context }}
+          previous_tag: ${{ inputs.previous_tag }}
+          source_branch: ${{ inputs.source_branch }}
+          ai_changelog: ${{ inputs.ai_changelog }}
+          ai_model: ${{ inputs.ai_model }}
+
+      - name: Resolve prerelease flag
+        id: prerelease
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: prerelease-flag
+          OVERRIDE: ${{ inputs.prerelease }}
+          AUTO: ${{ steps.render.outputs.prerelease }}
+        with:
+          command: workflow-runtime
+
+      - name: Publish GitHub Release
+        id: release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          name: ${{ inputs.release_name || inputs.tag_name }}
+          body_path: ${{ steps.render.outputs.body_path }}
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ steps.prerelease.outputs.value }}
+          make_latest: ${{ inputs.make_latest }}
+          generate_release_notes: ${{ inputs.generate_release_notes }}
+          target_commitish: ${{ inputs.target_commitish }}
+          files: ${{ inputs.files }}
+          fail_on_unmatched_files: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Job summary
+        if: always()
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: github-release-summary
+          RELEASE_OUTCOME: ${{ steps.release.outcome }}
+          TAG_NAME: ${{ inputs.tag_name }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+          PRERELEASE: ${{ steps.prerelease.outputs.value }}
+        with:
+          command: workflow-runtime

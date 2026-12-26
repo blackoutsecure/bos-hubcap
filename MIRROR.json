@@ -4,6 +4,8 @@
   "license": "Apache-2.0",
   "legacy_source_revision": "b4f809bee7e4490c3ae871e04389055af2c3e504",
   "legacy_lock_blob": "54dc4a04fbb4d884cc3f7488c187b30e9ab70ffd",
+  "runtime_seed": "bad192dd4cf9c5d780bed9f44e0aa308a7a26d31",
+  "legacy_runtime_seed": "3fdcfad1403d6de3570bae452fac49ae132a9ce1",
   "workflows": [
     "balena-block-publish",
     "bos-universal-action-test",
@@ -55,6 +57,7 @@
   "modified": {
     "Cargo.toml": "Remove the unrelated organization app workspace member.",
     "Cargo.lock": "Prune unrelated workspace dependencies while preserving every retained source version.",
+    ".github/workflows/release.yml": "Use explicit string expressions for nested string-typed push/publish inputs.",
     "sync-files/config/managed-file-sync-global-config.json": "Rebind source links; omit the proprietary-license service and file.",
     "sync-files/config/code-scanning-kit-global-config.json": "Rebind source links to the public mirror.",
     "sync-files/org-profile/README.md": "Rebind source links to the public mirror.",

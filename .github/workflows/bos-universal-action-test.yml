@@ -1,0 +1,133 @@
+name: "[RUNTIME] Blackout Secure Universal Action Test"
+"on":
+  workflow_call:
+permissions: {}
+concurrency:
+  group: bos-action-test-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  resolve-config:
+    name: Resolve universal config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      test: ${{ steps.config.outputs.action_test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout hub org-wide action_test defaults
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: blackoutsecure/bos-hub-public
+          ref: bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+          path: hub-config
+          sparse-checkout: sync-files/config/action-test-global-config.json
+          sparse-checkout-cone-mode: false
+      - name: Load universal config
+        id: config
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/universal-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        with:
+          config_path: .github/bos-universal-config.json
+          allow_missing: "false"
+          global_config_path: hub-config/sync-files/config/action-test-global-config.json
+          use_global_config: auto
+  pytest:
+    name: pytest (py${{ matrix.python-version }} / ${{ matrix.os }})
+    needs: resolve-config
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.test).timeout_pytest }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(needs.resolve-config.outputs.test).python_versions }}
+        os: ${{ fromJSON(needs.resolve-config.outputs.test).os_matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dev dependencies
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: python-packages
+          PACKAGE_CONFIG: ${{ needs.resolve-config.outputs.test }}
+        with:
+          command: workflow-runtime
+      - name: Run pytest
+        id: pytest
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: action-pytest
+          ACTION_TEST: ${{ needs.resolve-config.outputs.test }}
+        with:
+          command: workflow-runtime
+      - name: Upload failure log
+        if: failure() && steps.pytest.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pytest-failure-py${{ matrix.python-version }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/pytest-output.txt
+          retention-days: 5
+  smoke-test:
+    name: smoke test (live upstream)
+    needs: [resolve-config, pytest]
+    if: |
+      fromJSON(needs.resolve-config.outputs.test).enable_smoke_test == true &&
+      (
+        fromJSON(needs.resolve-config.outputs.test).smoke_trigger == 'always' ||
+        (fromJSON(needs.resolve-config.outputs.test).smoke_trigger == 'push-dev' && github.event_name == 'push' && github.ref == 'refs/heads/dev')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.test).timeout_smoke }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: action-under-test
+        uses: ./
+        with:
+          source: ${{ fromJSON(needs.resolve-config.outputs.test).smoke_test_config.source || '' }}
+          package_name: ${{ fromJSON(needs.resolve-config.outputs.test).smoke_test_config.package_name || '' }}
+      - name: Verify action outputs
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: smoke-output
+          SMOKE_OUTPUT_NAME: ${{ fromJSON(needs.resolve-config.outputs.test).smoke_test_output_name }}
+          SMOKE_OUTPUT_VALUE: ${{ steps.action-under-test.outputs[fromJSON(needs.resolve-config.outputs.test).smoke_test_output_name] }}
+        with:
+          command: workflow-runtime
+  failure-summary:
+    name: Failure summary
+    needs: [resolve-config, pytest]
+    if: failure() && fromJSON(needs.resolve-config.outputs.test).enable_ai_failure_summary == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      models: read
+    steps:
+      - name: Download failed pytest logs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        continue-on-error: true
+        with:
+          pattern: pytest-failure-*
+          path: failures
+          merge-multiple: false
+      - name: Summarize matrix failures
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: failure-summary
+          AI_ENABLED: ${{ fromJSON(needs.resolve-config.outputs.test).enable_ai_failure_summary }}
+          AI_MODEL: ${{ fromJSON(needs.resolve-config.outputs.test).ai_model }}
+          GH_TOKEN: ${{ github.token }}
+        with:
+          command: workflow-runtime

@@ -1,0 +1,494 @@
+# Native YAML orchestration. Retained first-party decisions run in trusted Hub Rust.
+name: "[RUNTIME] Blackout Secure Universal Security"
+"on":
+  workflow_call:
+    inputs:
+      enable_lint: {type: boolean, required: false, default: true}
+      enable_node_lint: {type: boolean, required: false, default: false}
+      node_version: {type: string, required: false, default: "20"}
+      enable_python_lint: {type: boolean, required: false, default: false}
+      python_version: {type: string, required: false, default: "3.11"}
+      enable_shell_lint: {type: boolean, required: false, default: false}
+      enable_dependency_review: {type: boolean, required: false, default: true}
+      enable_code_scan: {type: boolean, required: false, default: true}
+      enable_pinned_actions_check: {type: boolean, required: false, default: true}
+      enable_pr_title_check: {type: boolean, required: false, default: true}
+      pr_title_types:
+        description: Comma-separated conventional-commit title types.
+        type: string
+        required: false
+        default: feat,fix,docs,style,refactor,perf,test,build,ci,chore,revert
+      enable_readme_header_check: {type: boolean, required: false, default: true}
+      readme_header_profile: {type: string, required: false, default: auto}
+      code_scan_fail_on: {type: string, required: false, default: fail}
+      code_scan_http_timeout: {type: string, required: false, default: "20"}
+      config_authoritative: {type: boolean, required: false, default: false}
+      hub_ref: {type: string, required: false, default: auto}
+    secrets:
+      scanning_pat: {required: false}
+      GATEWALL_APP_PRIVATE_KEY: {required: false}
+permissions: {}
+concurrency:
+  group: bos-security-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  resolve-config:
+    name: Resolve universal config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      gate: ${{ steps.resolve.outputs.gate }}
+      org: ${{ steps.config.outputs.organization || steps.config-shared.outputs.organization }}
+      config: ${{ steps.config.outputs.cfg || steps.config-shared.outputs.cfg }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout selected hub runtime
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: blackoutsecure/bos-hub-public
+          ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
+          path: hub-runtime
+          sparse-checkout: |
+            .github/actions/universal-config
+            .github/actions/shared/universal-config
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .cargo/**
+            crates/**
+            apps/**
+            scripts/run-bos-automation.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Load universal config
+        id: config
+        if: hashFiles('hub-runtime/.github/actions/universal-config/action.yml') != ''
+        uses: ./hub-runtime/.github/actions/universal-config
+        with:
+          allow_missing: "false"
+      - name: Load universal config (promoted layout)
+        id: config-shared
+        if: hashFiles('hub-runtime/.github/actions/universal-config/action.yml') == ''
+        uses: ./hub-runtime/.github/actions/shared/universal-config
+        with:
+          allow_missing: "false"
+      - name: Resolve security settings
+        id: resolve
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: security-settings
+          CONFIG: ${{ steps.config.outputs.cfg || steps.config-shared.outputs.cfg }}
+          EVENT_NAME: ${{ github.event_name }}
+          CONFIG_AUTHORITATIVE: ${{ inputs.config_authoritative }}
+          INPUT_ENABLE_LINT: ${{ inputs.enable_lint }}
+          INPUT_ENABLE_NODE_LINT: ${{ inputs.enable_node_lint }}
+          INPUT_NODE_VERSION: ${{ inputs.node_version }}
+          INPUT_ENABLE_PYTHON_LINT: ${{ inputs.enable_python_lint }}
+          INPUT_PYTHON_VERSION: ${{ inputs.python_version }}
+          INPUT_ENABLE_SHELL_LINT: ${{ inputs.enable_shell_lint }}
+          INPUT_ENABLE_DEPENDENCY_REVIEW: ${{ inputs.enable_dependency_review }}
+          INPUT_ENABLE_CODE_SCAN: ${{ inputs.enable_code_scan }}
+          INPUT_ENABLE_PINNED_ACTIONS: ${{ inputs.enable_pinned_actions_check }}
+          INPUT_ENABLE_PR_TITLE: ${{ inputs.enable_pr_title_check }}
+          INPUT_PR_TITLE_TYPES: ${{ inputs.pr_title_types }}
+          INPUT_ENABLE_README: ${{ inputs.enable_readme_header_check }}
+          INPUT_README_PROFILE: ${{ inputs.readme_header_profile }}
+          INPUT_CODE_SCAN_FAIL_ON: ${{ inputs.code_scan_fail_on }}
+          INPUT_CODE_SCAN_HTTP_TIMEOUT: ${{ inputs.code_scan_http_timeout }}
+        with:
+          command: workflow-runtime
+  lint:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_lint == true }}
+    name: Lint
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run kit lint composite
+        uses: blackoutsecure/bos-marketplace-kit/.github/actions/lint@c3ca87e5c5c9d72237ce8ff426a759b0f878de91 # v0.1.28
+        with:
+          severity: fail
+  node-lint:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_node_lint == true }}
+    name: Node (ESLint + Prettier)
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+    outputs:
+      assessed: ${{ steps.eslint.outputs.assessed == 'true' && steps.prettier.outputs.assessed == 'true' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ fromJSON(needs.resolve-config.outputs.gate).node_version }}
+      - name: Install dependencies
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: node-install
+        with:
+          command: workflow-runtime
+      - name: ESLint
+        id: eslint
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: node-eslint
+        with:
+          command: workflow-runtime
+      - name: Prettier
+        id: prettier
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: node-prettier
+        with:
+          command: workflow-runtime
+  python-lint:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_python_lint == true }}
+    name: Python (Ruff + pytest)
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+    outputs:
+      assessed: ${{ steps.pytest.outputs.assessed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ fromJSON(needs.resolve-config.outputs.gate).python_version }}
+      - name: Install dev dependencies
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: python-packages
+          PACKAGE_CONFIG: ${{ needs.resolve-config.outputs.gate }}
+        with:
+          command: workflow-runtime
+      - name: Ruff
+        run: ruff check .
+      - name: Pytest
+        id: pytest
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: pytest-if-present
+        with:
+          command: workflow-runtime
+  shell-lint:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_shell_lint == true }}
+    name: Shell validation
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+    outputs:
+      assessed: ${{ (fromJSON(needs.resolve-config.outputs.gate).enable_lint == true || steps.shellcheck.outputs.assessed == 'true') && steps.bats.outputs.assessed == 'true' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install shell test tools
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: shell-tooling
+          GATE: ${{ needs.resolve-config.outputs.gate }}
+        with:
+          command: workflow-runtime
+      - name: ShellCheck
+        id: shellcheck
+        if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_lint != true }}
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: shellcheck
+        with:
+          command: workflow-runtime
+      - name: Bats
+        id: bats
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: bats
+        with:
+          command: workflow-runtime
+  dependency-review:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_dependency_review == true && github.event_name == 'pull_request' }}
+    name: Dependency review
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+  code-scan:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_code_scan == true }}
+    name: Code scanning
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      pull-requests: read
+    steps:
+      - name: Mint security audit token
+        id: security-app
+        if: vars.GATEWALL_APP_ID != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.GATEWALL_APP_ID }}
+          private-key: ${{ secrets.GATEWALL_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-actions: read
+          permission-administration: read
+          permission-contents: read
+          permission-secret-scanning-alerts: read
+          permission-security-events: write
+          permission-vulnerability-alerts: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout canonical hub code-scanning global config
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: blackoutsecure/bos-hub-public
+          ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
+          path: hub-config
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            sync-files/config/code-scanning-kit-global-config.json
+            .github/actions/ai-remediation-pr
+            .github/actions/shared/ai-remediation-pr
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .cargo/**
+            crates/**
+            apps/**
+            scripts/run-bos-automation.sh
+          sparse-checkout-cone-mode: false
+      - name: Run bos-code-scanning-kit
+        id: code_scan
+        uses: blackoutsecure/bos-code-scanning-kit@1674e4e0de38ba66ce8a201db70cfd57ff47e225 # v1.0.43
+        with:
+          github_token: ${{ steps.security-app.outputs.token || secrets.SCANNING_PAT || secrets.GITHUB_TOKEN }}
+          fail_on: ${{ fromJSON(needs.resolve-config.outputs.gate).code_scan_fail_on }}
+          http_timeout: ${{ fromJSON(needs.resolve-config.outputs.gate).code_scan_http_timeout }}
+          enable_posture: "true"
+          enable_scanners: "true"
+          enable_upload: "true"
+          category: bos-code-scanning-kit-gate
+          use_global_config: "true"
+          global_config_path: hub-config/sync-files/config/code-scanning-kit-global-config.json
+          config: .github/bos-universal-config.json
+      - name: Reconcile code-scanning recommendations
+        id: remediation
+        if: always() && steps.code_scan.outputs.recommendations_path != '' && hashFiles('hub-config/.github/actions/ai-remediation-pr/action.yml') != ''
+        uses: ./hub-config/.github/actions/ai-remediation-pr
+        with:
+          recommendations: ${{ steps.code_scan.outputs.recommendations_path }}
+          mode: notify
+          token: ${{ github.token }}
+          base: ${{ github.event.repository.default_branch }}
+      - name: Reconcile code-scanning recommendations (promoted layout)
+        id: remediation-shared
+        if: always() && steps.code_scan.outputs.recommendations_path != '' && hashFiles('hub-config/.github/actions/ai-remediation-pr/action.yml') == ''
+        uses: ./hub-config/.github/actions/shared/ai-remediation-pr
+        with:
+          recommendations: ${{ steps.code_scan.outputs.recommendations_path }}
+          mode: notify
+          token: ${{ github.token }}
+          base: ${{ github.event.repository.default_branch }}
+      - name: Report code-scanning recommendation links
+        if: always() && (steps.remediation.outputs.report != '' || steps.remediation-shared.outputs.report != '')
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: remediation-summary
+          REPORT: ${{ steps.remediation.outputs.report || steps.remediation-shared.outputs.report }}
+        with:
+          command: workflow-runtime
+  pinned-actions:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_pinned_actions_check == true }}
+    name: Pinned actions
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check `uses:` pinning
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/check-pinned-actions@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+  readme-header:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_readme_header_check == true }}
+    name: README header
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate README header
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/check-readme-header@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        with:
+          profile: ${{ fromJSON(needs.resolve-config.outputs.gate).readme_header_profile }}
+  pr-title:
+    needs: resolve-config
+    if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_pr_title_check == true && github.event_name == 'pull_request' }}
+    name: PR title format
+    runs-on: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.runs_on }}
+    timeout-minutes: ${{ fromJSON(needs.resolve-config.outputs.org).workflows.security.timeout_minutes }}
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Format allowed PR title types
+        id: title_types
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: pr-title-types
+          PR_TITLE_TYPES: ${{ fromJSON(needs.resolve-config.outputs.gate).pr_title_types }}
+        with:
+          command: workflow-runtime
+      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: ${{ steps.title_types.outputs.types }}
+          requireScope: false
+          subjectPattern: ^.{3,}$
+          subjectPatternError: |
+            PR title subject must be at least 3 characters after the
+            `<type>:` prefix. Examples:
+              feat(sync): add target_repo_role to .github/bos-universal-config.json
+              fix(lint): allow `truthy: on/off` in yamllint default
+  summary:
+    name: Security summary
+    if: ${{ always() }}
+    needs: [resolve-config, lint, node-lint, python-lint, shell-lint, dependency-review, code-scan, pinned-actions, readme-header, pr-title]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - name: Checkout selected hub reporting action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: blackoutsecure/bos-hub-public
+          ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
+          path: hub-runtime
+          sparse-checkout: |
+            .github/actions/job-report
+            .github/actions/shared/job-report
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .cargo/**
+            crates/**
+            apps/**
+            scripts/run-bos-automation.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build gate findings
+        id: findings
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: security-findings
+          ORG: ${{ needs.resolve-config.outputs.org }}
+          GATE: ${{ needs.resolve-config.outputs.gate }}
+          CONFIG: ${{ needs.resolve-config.outputs.config }}
+          R_CONFIG: ${{ needs.resolve-config.result }}
+          R_LINT: ${{ needs.lint.result }}
+          R_NODE: ${{ needs.node-lint.result }}
+          R_PYTHON: ${{ needs.python-lint.result }}
+          R_SHELL: ${{ needs.shell-lint.result }}
+          R_DEPREVIEW: ${{ needs.dependency-review.result }}
+          R_CODESCAN: ${{ needs.code-scan.result }}
+          R_PINNED: ${{ needs.pinned-actions.result }}
+          R_README: ${{ needs.readme-header.result }}
+          R_PRTITLE: ${{ needs.pr-title.result }}
+          A_NODE: ${{ needs.node-lint.outputs.assessed }}
+          A_PYTHON: ${{ needs.python-lint.outputs.assessed }}
+          A_SHELL: ${{ needs.shell-lint.outputs.assessed }}
+        with:
+          command: workflow-runtime
+      - name: Publish security gate report
+        if: hashFiles('hub-runtime/.github/actions/job-report/action.yml') != ''
+        uses: ./hub-runtime/.github/actions/job-report
+        with:
+          title: ${{ steps.findings.outputs.title_prefix }} Security Gate Report
+          subject: >-
+            **Repository:** `${{ github.repository }}`  ·
+            **Ref:** `${{ github.ref_name }}`  ·
+            **Event:** `${{ github.event_name }}`
+          findings: ${{ steps.findings.outputs.findings }}
+          context_rows: ${{ steps.findings.outputs.context_rows }}
+          groups: >-
+            {"quality":{"title":"Code quality","blurb":"Lint, formatting, and test gates"},
+             "security":{"title":"Security","blurb":"Supply chain, code scanning, and posture controls"},
+             "compliance":{"title":"Compliance","blurb":"Repository policy and release-notes hygiene"}}
+          fail_on: ${{ steps.findings.outputs.fail_on }}
+          enable_summary: ${{ steps.findings.outputs.enable_summary }}
+          enable_annotations: ${{ steps.findings.outputs.enable_annotations }}
+          enable_html: ${{ steps.findings.outputs.enable_html }}
+          enable_pdf: ${{ steps.findings.outputs.enable_pdf }}
+          html_path: ${{ steps.findings.outputs.html_path }}
+          pdf_path: ${{ steps.findings.outputs.pdf_path }}
+          footer: >-
+            This report was generated by the Blackout Secure universal security
+            workflow (`bos-universal-security.yml`).
+      - name: Publish security gate report (promoted layout)
+        if: hashFiles('hub-runtime/.github/actions/job-report/action.yml') == ''
+        uses: ./hub-runtime/.github/actions/shared/job-report
+        with:
+          title: ${{ steps.findings.outputs.title_prefix }} Security Gate Report
+          subject: >-
+            **Repository:** `${{ github.repository }}`  ·
+            **Ref:** `${{ github.ref_name }}`  ·
+            **Event:** `${{ github.event_name }}`
+          findings: ${{ steps.findings.outputs.findings }}
+          context_rows: ${{ steps.findings.outputs.context_rows }}
+          groups: >-
+            {"quality":{"title":"Code quality","blurb":"Lint, formatting, and test gates"},
+             "security":{"title":"Security","blurb":"Supply chain, code scanning, and posture controls"},
+             "compliance":{"title":"Compliance","blurb":"Repository policy and release-notes hygiene"}}
+          fail_on: ${{ steps.findings.outputs.fail_on }}
+          enable_summary: ${{ steps.findings.outputs.enable_summary }}
+          enable_annotations: ${{ steps.findings.outputs.enable_annotations }}
+          enable_html: ${{ steps.findings.outputs.enable_html }}
+          enable_pdf: ${{ steps.findings.outputs.enable_pdf }}
+          html_path: ${{ steps.findings.outputs.html_path }}
+          pdf_path: ${{ steps.findings.outputs.pdf_path }}
+          footer: >-
+            This report was generated by the Blackout Secure universal security
+            workflow (`bos-universal-security.yml`).
+      - name: Upload security audit report
+        if: ${{ always() && steps.findings.outputs.enable_html == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.findings.outputs.artifact_name || 'blackout-secure-audit-report' }}
+          path: |
+            ${{ steps.findings.outputs.html_path || 'blackout-secure-report.html' }}
+            ${{ steps.findings.outputs.pdf_path }}
+          if-no-files-found: warn
+          retention-days: 14

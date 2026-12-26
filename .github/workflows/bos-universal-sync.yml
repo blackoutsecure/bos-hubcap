@@ -1,0 +1,242 @@
+# Upstream owns reconciliation/catalog. Hub Rust owns capability/admission/audit.
+name: "[RUNTIME] Blackout Secure Managed File Sync"
+"on":
+  workflow_call:
+    inputs:
+      services: {required: false, type: string, default: ""}
+      mode: {required: false, type: string, default: ""}
+      commit_message: {required: false, type: string, default: "chore: sync managed files"}
+      runs_on: {required: false, type: string, default: ""}
+      timeout_minutes: {required: false, type: number, default: 0}
+      hub_ref: {required: false, type: string, default: auto}
+    secrets:
+      workflow_sync_pat: {required: false}
+      GATEWALL_APP_PRIVATE_KEY: {required: false}
+    outputs:
+      changed:
+        value: ${{ jobs.sync.outputs.changed }}
+      changed_files:
+        value: ${{ jobs.sync.outputs.changed_files }}
+      commit_sha:
+        value: ${{ jobs.sync.outputs.commit_sha }}
+permissions:
+  contents: read
+concurrency:
+  group: bos-universal-sync-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  resolve-config:
+    name: Resolve organization config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      org: ${{ steps.config.outputs.organization || steps.config-shared.outputs.organization }}
+      config: ${{ steps.config.outputs.cfg || steps.config-shared.outputs.cfg }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout selected hub runtime
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: blackoutsecure/bos-hub-public
+          ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
+          path: hub-runtime
+          sparse-checkout: |
+            .github/actions/universal-config
+            .github/actions/shared/universal-config
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .cargo/**
+            crates/**
+            apps/**
+            scripts/run-bos-automation.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Load universal config
+        id: config
+        if: hashFiles('hub-runtime/.github/actions/universal-config/action.yml') != ''
+        uses: ./hub-runtime/.github/actions/universal-config
+        with:
+          allow_missing: "true"
+      - name: Load universal config (promoted layout)
+        id: config-shared
+        if: hashFiles('hub-runtime/.github/actions/universal-config/action.yml') == ''
+        uses: ./hub-runtime/.github/actions/shared/universal-config
+        with:
+          allow_missing: "true"
+  sync:
+    needs: resolve-config
+    name: Sync managed files (${{ inputs.mode || 'commit' }})
+    runs-on: ${{ inputs.runs_on != '' && fromJSON(startsWith(inputs.runs_on, '[') && inputs.runs_on || format('"{0}"', inputs.runs_on)) || fromJSON(needs.resolve-config.outputs.org).workflows.sync.runs_on }}
+    timeout-minutes: ${{ inputs.timeout_minutes || fromJSON(needs.resolve-config.outputs.org).workflows.sync.timeout_minutes }}
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      changed_files: ${{ steps.sync.outputs.changed_files }}
+      commit_sha: ${{ steps.commit.outputs.commit_sha || steps.commit-shared.outputs.commit_sha }}
+    steps:
+      - name: Mint workflow synchronization token
+        id: workflow-app
+        if: vars.GATEWALL_APP_ID != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.GATEWALL_APP_ID }}
+          private-key: ${{ secrets.GATEWALL_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.workflow-app.outputs.token || secrets.WORKFLOW_SYNC_PAT || github.token }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Checkout canonical hub workflow templates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: blackoutsecure/bos-hub-public
+          ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
+          path: hub-source
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Resolve workflow sync capability
+        id: workflow-pat
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: sync-capability
+          MODE: ${{ inputs.mode || 'commit' }}
+          HAS_WORKFLOW_APP: ${{ steps.workflow-app.outputs.token != '' && 'true' || 'false' }}
+          HAS_WORKFLOW_PAT: ${{ secrets.WORKFLOW_SYNC_PAT != '' && 'true' || 'false' }}
+        with:
+          command: workflow-runtime
+      - name: Ensure managed-file-sync global config is available
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: sync-global-config
+        with:
+          command: workflow-runtime
+      - name: Sync configured services
+        id: sync
+        uses: blackoutsecure/bos-managed-file-sync-action@c176d7c1def5f5b72cd3d45b8c5bd73c157187ef # v1.0.24
+        with:
+          use_global_config: "auto"
+          global_config_path: hub-source/sync-files/config/managed-file-sync-global-config.json
+          managed_files_path: hub-source/sync-files
+          config_json: >-
+            ${{
+              steps.workflow-pat.outputs.has_token != 'true'
+              && '{"managed_file_sync":{"disabled_services":["bos_universal_security_kicker","bos_universal_sync_kicker"]}}'
+              || ''
+            }}
+          services: ${{ inputs.services }}
+          dry_run: ${{ (inputs.mode || 'commit') == 'check' }}
+          fail_on_drift: ${{ (inputs.mode || 'commit') == 'check' }}
+          show_diff: "true"
+      - name: Note workflow sync skip
+        if: steps.workflow-pat.outputs.has_token != 'true'
+        run: |
+          echo "::notice::Managed kicker workflow files were not updated because no workflow-sync App token or legacy PAT was provided. Other managed files still synced normally."
+      - name: Commit and push
+        id: commit
+        if: >-
+          (inputs.mode || 'commit') == 'commit'
+          && steps.sync.outputs.changed == 'true'
+          && hashFiles('hub-source/.github/actions/commit-and-push/action.yml') != ''
+        uses: ./hub-source/.github/actions/commit-and-push
+        with:
+          files: ${{ steps.sync.outputs.changed_files }}
+          message: "${{ inputs.commit_message || 'chore: sync managed files' }}"
+      - name: Commit and push (promoted layout)
+        id: commit-shared
+        if: >-
+          (inputs.mode || 'commit') == 'commit'
+          && steps.sync.outputs.changed == 'true'
+          && hashFiles('hub-source/.github/actions/commit-and-push/action.yml') == ''
+        uses: ./hub-source/.github/actions/shared/commit-and-push
+        with:
+          files: ${{ steps.sync.outputs.changed_files }}
+          message: "${{ inputs.commit_message || 'chore: sync managed files' }}"
+      - name: Build sync findings
+        id: findings
+        if: ${{ always() }}
+        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        env:
+          BOS_WORKFLOW_OPERATION: sync-findings
+          MODE: ${{ inputs.mode || 'commit' }}
+          SYNC_RESULT: ${{ steps.sync.outcome }}
+          CHANGED: ${{ steps.sync.outputs.changed }}
+          CHANGED_FILES: ${{ steps.sync.outputs.changed_files }}
+          COMMIT_SHA: ${{ steps.commit.outputs.commit_sha || steps.commit-shared.outputs.commit_sha }}
+          HAS_SYNC_TOKEN: ${{ steps.workflow-pat.outputs.has_token }}
+          RUNS_ON: ${{ toJSON(fromJSON(needs.resolve-config.outputs.org).workflows.sync.runs_on) }}
+          REPORTING: ${{ toJSON(fromJSON(needs.resolve-config.outputs.org).reporting) }}
+          CONFIG: ${{ needs.resolve-config.outputs.config }}
+        with:
+          command: workflow-runtime
+      - name: Publish managed file sync report
+        if: ${{ always() && hashFiles('hub-source/.github/actions/job-report/action.yml') != '' }}
+        uses: ./hub-source/.github/actions/job-report
+        with:
+          title: ${{ steps.findings.outputs.title_prefix }} Managed File Sync Report
+          subject: >-
+            **Repository:** `${{ github.repository }}`  ·
+            **Ref:** `${{ github.ref_name }}`  ·
+            **Mode:** `${{ inputs.mode || 'commit' }}`
+          findings: ${{ steps.findings.outputs.findings }}
+          context_rows: ${{ steps.findings.outputs.context_rows }}
+          groups: >-
+            {"sync":{"title":"Reconciliation","blurb":"Engine result and drift disposition"},
+             "credentials":{"title":"Credentials","blurb":"Token reach and resulting scope limits"},
+             "files":{"title":"Managed files","blurb":"Per-file outcome for this run"}}
+          fail_on: ${{ steps.findings.outputs.fail_on }}
+          enable_summary: ${{ steps.findings.outputs.enable_summary }}
+          enable_annotations: ${{ steps.findings.outputs.enable_annotations }}
+          enable_html: ${{ steps.findings.outputs.enable_html }}
+          enable_pdf: ${{ steps.findings.outputs.enable_pdf }}
+          html_path: ${{ steps.findings.outputs.html_path }}
+          pdf_path: ${{ steps.findings.outputs.pdf_path }}
+          footer: >-
+            This report was generated by the Blackout Secure managed file sync
+            workflow (`bos-universal-sync.yml`).
+      - name: Publish managed file sync report (promoted layout)
+        if: ${{ always() && hashFiles('hub-source/.github/actions/job-report/action.yml') == '' }}
+        uses: ./hub-source/.github/actions/shared/job-report
+        with:
+          title: ${{ steps.findings.outputs.title_prefix }} Managed File Sync Report
+          subject: >-
+            **Repository:** `${{ github.repository }}`  ·
+            **Ref:** `${{ github.ref_name }}`  ·
+            **Mode:** `${{ inputs.mode || 'commit' }}`
+          findings: ${{ steps.findings.outputs.findings }}
+          context_rows: ${{ steps.findings.outputs.context_rows }}
+          groups: >-
+            {"sync":{"title":"Reconciliation","blurb":"Engine result and drift disposition"},
+             "credentials":{"title":"Credentials","blurb":"Token reach and resulting scope limits"},
+             "files":{"title":"Managed files","blurb":"Per-file outcome for this run"}}
+          fail_on: ${{ steps.findings.outputs.fail_on }}
+          enable_summary: ${{ steps.findings.outputs.enable_summary }}
+          enable_annotations: ${{ steps.findings.outputs.enable_annotations }}
+          enable_html: ${{ steps.findings.outputs.enable_html }}
+          enable_pdf: ${{ steps.findings.outputs.enable_pdf }}
+          html_path: ${{ steps.findings.outputs.html_path }}
+          pdf_path: ${{ steps.findings.outputs.pdf_path }}
+          footer: >-
+            This report was generated by the Blackout Secure managed file sync
+            workflow (`bos-universal-sync.yml`).
+      - name: Upload managed file sync audit report
+        if: ${{ always() && steps.findings.outputs.enable_html == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.findings.outputs.artifact_name || 'blackout-secure-audit-report' }}
+          path: |
+            ${{ steps.findings.outputs.html_path || 'blackout-secure-report.html' }}
+            ${{ steps.findings.outputs.pdf_path }}
+          if-no-files-found: warn
+          retention-days: 14
