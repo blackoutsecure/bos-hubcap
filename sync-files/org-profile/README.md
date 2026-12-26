@@ -22,7 +22,7 @@ A selection of what we build in the open under this org:
   Marketplace-publishing baseline (community-health files, security
   policy, CodeQL, Dependabot, lint configs, GHAS toggles, secret
   scanning, and supply-chain hygiene).
-- [`bos-automation-hub`](https://github.com/blackoutsecure/bos-hub-public)
+- [`bos-automation-hub`](https://github.com/blackoutsecure/hubcap)
   — reusable workflows + managed-file syncs that keep every repo in
   the org consistent (release plumbing, hygiene config, linter
   pipelines).

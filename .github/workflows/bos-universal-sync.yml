@@ -41,7 +41,7 @@ jobs:
       - name: Checkout selected hub runtime
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/bos-hub-public
+          repository: blackoutsecure/hubcap
           ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
           path: hub-runtime
           sparse-checkout: |
@@ -101,14 +101,14 @@ jobs:
       - name: Checkout canonical hub workflow templates
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/bos-hub-public
+          repository: blackoutsecure/hubcap
           ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
           path: hub-source
           fetch-depth: 1
           persist-credentials: false
       - name: Resolve workflow sync capability
         id: workflow-pat
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: sync-capability
           MODE: ${{ inputs.mode || 'commit' }}
@@ -117,7 +117,7 @@ jobs:
         with:
           command: workflow-runtime
       - name: Ensure managed-file-sync global config is available
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: sync-global-config
         with:
@@ -166,7 +166,7 @@ jobs:
       - name: Build sync findings
         id: findings
         if: ${{ always() }}
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: sync-findings
           MODE: ${{ inputs.mode || 'commit' }}

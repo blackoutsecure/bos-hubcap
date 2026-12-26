@@ -6,7 +6,7 @@
         "forbid_write_all": "fail",
         "require_pinned_actions": "warn",
         "msdo_coverage": "codeless",
-        "allow_tag_pin": ["blackoutsecure/bos-hub-public"]
+        "allow_tag_pin": ["blackoutsecure/hubcap"]
       },
       "branches": {
         "main": {

@@ -318,7 +318,7 @@ jobs:
           permission-contents: read
 
       - name: Preflight validation
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: monitor-preflight
           TRACK_FILE: ${{ inputs.track_file }}
@@ -337,7 +337,7 @@ jobs:
       - name: Checkout upstream watcher global policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/bos-hub-public
+          repository: blackoutsecure/hubcap
           ref: bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
           path: hub-config
           fetch-depth: 1
@@ -371,7 +371,7 @@ jobs:
       - name: Dispatch downstream workflows
         id: dispatch
         if: steps.discover.outputs.changed == 'true' || inputs.force_dispatch == 'true'
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: monitor-dispatch
           GH_TOKEN: ${{ steps.dispatch-app.outputs.token || secrets.DISPATCH_TOKEN || github.token }}
@@ -385,7 +385,7 @@ jobs:
       - name: Resolve commit message
         id: msg
         if: steps.discover.outputs.changed == 'true'
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: monitor-message
           # Use the action's canonical `label` output — resolves to
@@ -400,7 +400,7 @@ jobs:
 
       - name: Commit and push tracking file
         if: steps.discover.outputs.changed == 'true'
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/commit-and-push@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/commit-and-push@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           files: ${{ inputs.track_file }}
           message: ${{ steps.msg.outputs.value }}
@@ -410,7 +410,7 @@ jobs:
 
       - name: Job summary
         if: always()
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: monitor-summary
           DISCOVER_OUTCOME: ${{ steps.discover.outcome }}

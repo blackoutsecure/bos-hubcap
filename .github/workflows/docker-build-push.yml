@@ -329,7 +329,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: blackoutsecure/bos-hub-public/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # Forward all three runner vars so the log shows the full
           # org-var state, not just the ones this workflow enforces.
@@ -363,7 +363,7 @@ jobs:
         env:
           INPUT_NS: "${{ inputs.dockerhub_namespace }}"
           SECRET_NS: "${{ secrets.DOCKERHUB_NAMESPACE }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-namespace
       - name: Compose image reference
@@ -372,7 +372,7 @@ jobs:
           REGISTRY: "${{ inputs.registry }}"
           NAMESPACE: "${{ steps.namespace.outputs.value }}"
           IMAGE_NAME: "${{ inputs.image_name }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-image
       - name: Preflight validation
@@ -385,7 +385,7 @@ jobs:
           DISTRO: "${{ inputs.distro }}"
           DOCKERHUB_USERNAME: "${{ secrets.DOCKERHUB_USERNAME }}"
           DOCKERHUB_TOKEN: "${{ secrets.DOCKERHUB_TOKEN }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-preflight
       - name: Checkout caller repo
@@ -400,13 +400,13 @@ jobs:
           DOCKERFILE: "${{ inputs.dockerfile }}"
           BUILD_TARGET: "${{ inputs.build_target }}"
           BUILD_CONTEXT: "${{ inputs.build_context }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-paths
       - name: Resolve image tags
         id: tags
         if: inputs.auto_resolve_version
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/resolve-docker-image-tags@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/resolve-docker-image-tags@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           version_override: ${{ inputs.image_version }}
           version_source: ${{ inputs.version_source }}
@@ -418,7 +418,7 @@ jobs:
 
       - name: Resolve release context
         id: ctx
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/resolve-release-context@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/resolve-release-context@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           publish_override: ${{ inputs.push }}
           auto_resolve_version: ${{ inputs.auto_resolve_version }}
@@ -438,7 +438,7 @@ jobs:
           RESOLVED_EXTRA_TAGS: "${{ steps.tags.outputs.extra_tags }}"
           VARS_RUNNER_X64: "${{ vars.RUNNER_X64 }}"
           VARS_RUNNER_ARM64: "${{ vars.RUNNER_ARM64 }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-resolve
   build:
@@ -481,7 +481,7 @@ jobs:
 
       - name: Compose build args
         id: args
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/compose-docker-build-args@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/compose-docker-build-args@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           image_version: ${{ env.IMAGE_VERSION }}
           version_build_arg: ${{ inputs.version_build_arg }}
@@ -496,7 +496,7 @@ jobs:
         env:
           OVERRIDE: "${{ inputs.platforms }}"
           MATRIX_PLATFORM: "${{ matrix.platform }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-platform
       - name: Build${{ env.PUSH == 'true' && ' and push by digest' || ' (validation only)' }}
@@ -525,7 +525,7 @@ jobs:
         if: env.PUSH == 'true'
         env:
           DIGEST: "${{ steps.build.outputs.digest }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-export-digest
       - name: Upload digest artifact
@@ -553,7 +553,7 @@ jobs:
           DIGEST: "${{ steps.build.outputs.digest }}"
           BUILD_STATUS: "${{ steps.build.outcome }}"
           BUILD_METADATA: "${{ steps.build.outputs.metadata }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-build-summary
   manifest:
@@ -590,12 +590,12 @@ jobs:
       - name: Verify downloaded digests
         env:
           EXPECTED_DIGESTS: "${{ inputs.multi_arch && '2' || '1' }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-workflow-verify-digests
       - name: Create and push manifest
         id: manifest
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/docker-multiarch-manifest@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/docker-multiarch-manifest@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           image_ref: ${{ env.IMAGE_REF }}
           digests_dir: ${{ env.DIGESTS_DIR }}
@@ -619,7 +619,7 @@ jobs:
           SERVER_URL: "${{ github.server_url }}"
           NAMESPACE: "${{ needs.setup.outputs.namespace }}"
           IMAGE_NAME: "${{ inputs.image_name }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-manifest-summary
   update-description:
@@ -637,7 +637,7 @@ jobs:
           persist-credentials: false
 
       - name: Sync description
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/sync-dockerhub-description@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/sync-dockerhub-description@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           repository: ${{ needs.setup.outputs.namespace }}/${{ inputs.image_name }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -683,7 +683,7 @@ jobs:
 
       - name: Compose build args
         id: args
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/compose-docker-build-args@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/compose-docker-build-args@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           image_version: ${{ needs.setup.outputs.image_version }}
           version_build_arg: ${{ inputs.version_build_arg }}
@@ -713,7 +713,7 @@ jobs:
           tags: ${{ env.IMAGE_REF }}:${{ env.SCAN_TAG }}
 
       - name: Run Docker Scout
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/docker-scout-scan@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/docker-scout-scan@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # `local://` forces Scout to use the loaded image and skip
           # any registry round-trip — important because the tag does
@@ -749,7 +749,7 @@ jobs:
           MODE: pr
           COMMAND: "${{ inputs.scout_command }}"
           SEVERITIES: "${{ inputs.scout_severities }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-scout-summary
   # ---------------------------------------------------------------------------
@@ -783,7 +783,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Docker Scout (CVEs)
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/docker-scout-scan@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/docker-scout-scan@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # `registry://` forces a registry pull — the runner's local
           # store is empty here (the matrix build pushed by digest from
@@ -811,7 +811,7 @@ jobs:
 
       - name: Record image to Scout environment
         if: inputs.scout_record_environment != ''
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/docker-scout-scan@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/docker-scout-scan@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           image: registry://${{ env.IMAGE_REF }}:${{ env.IMAGE_VERSION }}
           command: environment
@@ -837,7 +837,7 @@ jobs:
           COMMAND: "${{ inputs.scout_command }}"
           SEVERITIES: "${{ inputs.scout_severities }}"
           SARIF_REQUESTED: "${{ inputs.scout_sarif_upload }}"
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: docker-scout-summary
   # ---------------------------------------------------------------------------
@@ -861,7 +861,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Enroll repository in Docker Scout
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/docker-scout-enable-repo@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/docker-scout-enable-repo@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           repository: ${{ needs.setup.outputs.namespace }}/${{ inputs.image_name }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}

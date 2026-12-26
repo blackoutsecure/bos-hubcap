@@ -222,7 +222,7 @@ jobs:
 
       - name: Resolve metadata token
         id: token
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: metadata-token
           HAS_APP_TOKEN: ${{ steps.repo-admin-app.outputs.token != '' && 'true' || 'false' }}

@@ -256,7 +256,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: blackoutsecure/bos-hub-public/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # Forward all three runner vars so the log shows the full
           # org-var state, not just the ones this workflow enforces.
@@ -281,7 +281,7 @@ jobs:
       build_date: ${{ steps.resolve.outputs.build_date }}
     steps:
       - name: Preflight validation
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: block-workflow-preflight
         env:
@@ -299,7 +299,7 @@ jobs:
       - name: Resolve version
         id: tags
         if: inputs.auto_resolve_version
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/resolve-docker-image-tags@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/resolve-docker-image-tags@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           version_override: ${{ inputs.version }}
           version_source: ${{ inputs.version_source }}
@@ -309,7 +309,7 @@ jobs:
 
       - name: Resolve release context
         id: ctx
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/resolve-release-context@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/resolve-release-context@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           publish_override: ${{ inputs.publish }}
           auto_resolve_version: ${{ inputs.auto_resolve_version }}
@@ -318,7 +318,7 @@ jobs:
           version_override: ${{ inputs.version }}
 
       - id: resolve
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: block-workflow-resolve
         env:
@@ -354,7 +354,7 @@ jobs:
           persist-credentials: true
 
       - name: Sync version into balena.yml
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: sync-balena-version
         env:
@@ -395,7 +395,7 @@ jobs:
 
       - name: Render balena.yml
         if: inputs.generate_balena_yml
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/render-balena-yml@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/render-balena-yml@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           out_path: ${{ inputs.balena_yml_path }}
           name: ${{ inputs.block_name }}
@@ -421,7 +421,7 @@ jobs:
         # on the host's read-only rootfs). See
         # `.github/actions/balena-publish/action.yml` for the
         # full rationale; input contract is a strict subset.
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/balena-publish@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/balena-publish@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           balena_token: ${{ secrets.BALENA_API_TOKEN }}
           fleet: ${{ needs.setup.outputs.fleet }}
@@ -474,7 +474,7 @@ jobs:
       # `deploy` step failed (status row reflects job-level state).
       - name: Job summary
         if: always()
-        uses: blackoutsecure/bos-hub-public/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           command: balena-block-summary
         env:
