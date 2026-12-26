@@ -142,6 +142,10 @@ async fn real_http_origin_host_duplicate_size_and_consent_admission() {
         .unwrap();
     assert_eq!(rerun.status(), 400);
     assert_eq!(fake.reruns.load(Ordering::SeqCst), 0);
+    let missing_consent=client.post(format!("{origin}/api/configure")).header("Origin",&origin).header("X-Setup-Token",&state.token)
+        .json(&json!({"organization":"fixture","app_id":12345,"pem":"-----BEGIN RSA PRIVATE KEY-----\nfixture-memory-only\n-----END RSA PRIVATE KEY-----"})).send().await.unwrap();
+    assert_eq!(missing_consent.status(), 400);
+    assert_eq!(fake.configured.load(Ordering::SeqCst), 0);
     let configure=client.post(format!("{origin}/api/configure")).header("Origin",&origin).header("X-Setup-Token",&state.token)
         .json(&json!({"organization":"fixture","app_id":12345,"pem":"-----BEGIN RSA PRIVATE KEY-----\nfixture-memory-only\n-----END RSA PRIVATE KEY-----","consent":false})).send().await.unwrap();
     assert_eq!(configure.status(), 400);

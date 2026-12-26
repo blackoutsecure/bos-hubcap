@@ -204,7 +204,7 @@ async fn api(State(state): State<Arc<SetupState>>, request: Request) -> Response
             "/api/configure"=>{
                 let org=setup::organization(&payload["organization"])?;
                 let(id,key)=setup::credentials(&payload["app_id"],&payload["pem"])?;
-                if payload.get("consent")==Some(&json!(false)){return Err(automation_domain::PolicyError("Explicit local consent was declined.".into()));}
+                if payload.get("consent")!=Some(&json!(true)){return Err(automation_domain::PolicyError("Explicit local consent is required.".into()));}
                 state.api.configure(&org,&id,&key,state.profile)?;
                 Ok(json!({"ok":true,"message":"Organization variable and secret configured for all repositories."}))
             }

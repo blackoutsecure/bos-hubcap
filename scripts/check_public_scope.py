@@ -9,6 +9,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+SECRET_FILENAME_PARTS = ("credential", "private-key", "secrets", ".pem")
+SECRET_PATTERNS = (
+    re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"^-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----$"),
+)
+FIXTURE_MARKERS = ("fixture", "synthetic", "example", "invalid", "abcdefghijkl")
+
 
 def require(condition, message):
     if not condition:
@@ -26,6 +35,28 @@ def main():
     require(actions == set(manifest["actions"]), "Action tree differs from the reviewed manifest.")
     for relative in manifest["excluded"]:
         require(not (ROOT / relative).exists(), f"Excluded public file remains: {relative}")
+
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or ".git" in path.parts or "target" in path.parts:
+            continue
+        relative = path.relative_to(ROOT).as_posix().lower()
+        require(
+            not any(part in relative for part in SECRET_FILENAME_PARTS),
+            f"Potential secret or private-key filename remains: {relative}",
+        )
+        if path.suffix.lower() not in {".rs", ".py", ".cjs", ".js", ".json", ".md", ".toml", ".txt", ".yml", ".yaml"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for pattern in SECRET_PATTERNS:
+            for line in text.splitlines():
+                if pattern.search(line):
+                    require(
+                        any(marker in line.lower() for marker in FIXTURE_MARKERS),
+                        f"Potential real secret remains in: {relative}",
+                    )
 
     for path in (ROOT / ".github/workflows").glob("*.yml"):
         text = path.read_text(encoding="utf-8")
