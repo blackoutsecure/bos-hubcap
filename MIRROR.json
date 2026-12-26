@@ -2,6 +2,8 @@
   "source_repository": "blackoutsecure/bos-automation-hub",
   "source_revision": "1738dcdd27f3d104f51941d27f3ec610a6e977b0",
   "license": "Apache-2.0",
+  "legacy_source_revision": "b4f809bee7e4490c3ae871e04389055af2c3e504",
+  "legacy_lock_blob": "54dc4a04fbb4d884cc3f7488c187b30e9ab70ffd",
   "workflows": [
     "balena-block-publish",
     "bos-universal-action-test",
