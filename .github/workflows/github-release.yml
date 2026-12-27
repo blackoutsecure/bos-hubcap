@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+      - uses: blackoutsecure/bos-hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # Forward all three runner vars so the log shows the full
           # org-var state, not just the ones this workflow enforces.
@@ -173,7 +173,7 @@ jobs:
       prerelease: ${{ steps.prerelease.outputs.value }}
     steps:
       - name: Preflight validation
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: github-release-preflight
           TAG_NAME: ${{ inputs.tag_name }}
@@ -189,7 +189,7 @@ jobs:
 
       - name: Render release body
         id: render
-        uses: blackoutsecure/hubcap/.github/actions/shared/render-release-notes@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/render-release-notes@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           tag_name: ${{ inputs.tag_name }}
           version: ${{ inputs.version }}
@@ -205,7 +205,7 @@ jobs:
 
       - name: Resolve prerelease flag
         id: prerelease
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: prerelease-flag
           OVERRIDE: ${{ inputs.prerelease }}
@@ -231,7 +231,7 @@ jobs:
 
       - name: Job summary
         if: always()
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: github-release-summary
           RELEASE_OUTCOME: ${{ steps.release.outcome }}

@@ -81,7 +81,7 @@
           {
             "path": ".wranglerignore",
             "content_lines": [
-              "# Managed by https://github.com/blackoutsecure/hubcap \u2014",
+              "# Managed by https://github.com/blackoutsecure/bos-hubcap \u2014",
               "# do not edit. To modify, update the `wranglerignore` service in",
               "# .github/actions/sync-managed-files/sync.py.",
               "#",
@@ -122,7 +122,7 @@
               "workflows. If you fork or self-host these workflows and need to provision",
               "your own credentials (GitHub App vs. PAT guidance, secret tiers, Docker",
               "Hub/Cloudflare/Balena setup walkthroughs), see the",
-              "[\"Secrets pipelining strategy\"](https://github.com/blackoutsecure/hubcap#secrets-pipelining-strategy)",
+              "[\"Secrets pipelining strategy\"](https://github.com/blackoutsecure/bos-hubcap#secrets-pipelining-strategy)",
               "section of `bos-automation-hub`. To report a vulnerability, see",
               "[SECURITY.md](https://github.com/blackoutsecure/.github/blob/main/SECURITY.md)."
             ]

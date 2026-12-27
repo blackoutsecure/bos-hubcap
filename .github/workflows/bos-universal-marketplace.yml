@@ -358,7 +358,7 @@ jobs:
       - name: Checkout Marketplace Kit global policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
           path: hub-config
           fetch-depth: 1
@@ -431,7 +431,7 @@ jobs:
 
       - name: Resolve proposed name
         id: resolve
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: marketplace-name
           PROPOSED: ${{ inputs.proposed_name }}
@@ -482,7 +482,7 @@ jobs:
 
       - name: Job summary
         if: always()
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: marketplace-preview-summary
           RENDER_OUTCOME: ${{ steps.render.outcome }}

@@ -21,14 +21,14 @@ jobs:
       - name: Checkout hub org-wide action_test defaults
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
           path: hub-config
           sparse-checkout: sync-files/config/action-test-global-config.json
           sparse-checkout-cone-mode: false
       - name: Load universal config
         id: config
-        uses: blackoutsecure/hubcap/.github/actions/shared/universal-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/universal-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           config_path: .github/bos-universal-config.json
           allow_missing: "false"
@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev dependencies
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: python-packages
           PACKAGE_CONFIG: ${{ needs.resolve-config.outputs.test }}
@@ -62,7 +62,7 @@ jobs:
           command: workflow-runtime
       - name: Run pytest
         id: pytest
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: action-pytest
           ACTION_TEST: ${{ needs.resolve-config.outputs.test }}
@@ -98,7 +98,7 @@ jobs:
           source: ${{ fromJSON(needs.resolve-config.outputs.test).smoke_test_config.source || '' }}
           package_name: ${{ fromJSON(needs.resolve-config.outputs.test).smoke_test_config.package_name || '' }}
       - name: Verify action outputs
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: smoke-output
           SMOKE_OUTPUT_NAME: ${{ fromJSON(needs.resolve-config.outputs.test).smoke_test_output_name }}
@@ -123,7 +123,7 @@ jobs:
           path: failures
           merge-multiple: false
       - name: Summarize matrix failures
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: failure-summary
           AI_ENABLED: ${{ fromJSON(needs.resolve-config.outputs.test).enable_ai_failure_summary }}

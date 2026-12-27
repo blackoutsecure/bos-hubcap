@@ -366,7 +366,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+      - uses: blackoutsecure/bos-hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # Forward all three runner vars so the log shows the full
           # org-var state, not just the ones this workflow enforces.
@@ -389,7 +389,7 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
     steps:
       - id: tag
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: artifact-release-tag
           OVERRIDE: ${{ inputs.tag_name }}

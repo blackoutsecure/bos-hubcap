@@ -1,6 +1,6 @@
-# Hubcap
+# BOS Hubcap
 
-Repository: `blackoutsecure/hubcap`.
+Repository: `blackoutsecure/bos-hubcap`.
 
 Apache-2.0. This repository publishes only reviewed Hub workflow/action and native runtime files needed by public callers. It does not publish Waypoint, private configuration, or credentials.
 

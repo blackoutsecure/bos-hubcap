@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 15
     permissions: {}
     steps:
-      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+      - uses: blackoutsecure/bos-hubcap/.github/actions/shared/preflight-runner-config@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           default_runner: ${{ vars.DEFAULT_RUNNER }}
           runner_x64: ${{ vars.RUNNER_X64 }}
@@ -69,7 +69,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - id: resolve
         name: Resolve language matrix
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         env:
           BOS_WORKFLOW_OPERATION: codeql-languages
           INPUT_LANGUAGES: ${{ inputs.codeql_languages }}
@@ -110,7 +110,7 @@ jobs:
           persist-credentials: false
       - name: Stage canonical hub code-scanning global config
         id: hub-policy
-        uses: blackoutsecure/hubcap/.github/actions/shared/stage-code-scanning-policy@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31 # reviewed untagged helper
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/stage-code-scanning-policy@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31 # reviewed untagged helper
       - id: kit
         name: Run BOS Code Scanning Kit
         uses: blackoutsecure/bos-code-scanning-kit@1674e4e0de38ba66ce8a201db70cfd57ff47e225 # v1.0.43
@@ -161,7 +161,7 @@ jobs:
           category: "/language:${{ matrix.language }}"
       - name: CodeQL summary
         if: always()
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         env:
           BOS_WORKFLOW_OPERATION: codeql-summary
           GH_TOKEN: ${{ github.token }}

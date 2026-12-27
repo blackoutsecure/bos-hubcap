@@ -307,7 +307,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+      - uses: blackoutsecure/bos-hubcap/.github/actions/shared/preflight-runner-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           # Forward all three runner vars so the log shows the full
           # org-var state, not just the ones this workflow enforces.
@@ -325,7 +325,7 @@ jobs:
       contents: read
     steps:
       - name: Check release history
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: source-release-gate
           GH_TOKEN: ${{ github.token }}
@@ -403,7 +403,7 @@ jobs:
 
       - name: Resolve tag
         id: resolve_tag
-        uses: blackoutsecure/hubcap/.github/actions/shared/resolve-release-tag@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/resolve-release-tag@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           tag_name: ${{ inputs.tag_name }}
           bump: patch
@@ -411,7 +411,7 @@ jobs:
 
       - name: Resolve extra allowlist (toggles + operator paths)
         id: extras
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: promotion-extras
           INCLUDE_DEPENDABOT: ${{ inputs.include_dependabot_config }}
@@ -444,7 +444,7 @@ jobs:
 
       - name: Job summary
         if: always()
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: promotion-summary
           PROMOTE_OUTCOME: ${{ steps.promote.outcome }}

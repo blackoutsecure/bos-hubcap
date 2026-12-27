@@ -61,7 +61,7 @@ def main():
     for path in (ROOT / ".github/workflows").glob("*.yml"):
         text = path.read_text(encoding="utf-8")
         require("blackoutsecure/bos-automation-hub" not in text, f"Internal Hub reference: {path.name}")
-        for ref in re.findall(r"uses:\s*blackoutsecure/hubcap/([^\s#]+)", text):
+        for ref in re.findall(r"uses:\s*blackoutsecure/(?:bos-)?hubcap/([^\s#]+)", text):
             require(re.search(r"@[a-f0-9]{40}$", ref), f"Unpinned public mirror action: {ref}")
         for relative in re.findall(r"sync-files/config/[A-Za-z0-9_.-]+\.json", text):
             require((ROOT / relative).is_file(), f"Workflow config missing: {relative}")

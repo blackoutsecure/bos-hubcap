@@ -49,7 +49,7 @@ jobs:
       - name: Checkout selected hub runtime
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
           path: hub-runtime
           sparse-checkout: |
@@ -78,7 +78,7 @@ jobs:
           allow_missing: "false"
       - name: Resolve security settings
         id: resolve
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: security-settings
           CONFIG: ${{ steps.config.outputs.cfg || steps.config-shared.outputs.cfg }}
@@ -133,21 +133,21 @@ jobs:
         with:
           node-version: ${{ fromJSON(needs.resolve-config.outputs.gate).node_version }}
       - name: Install dependencies
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: node-install
         with:
           command: workflow-runtime
       - name: ESLint
         id: eslint
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: node-eslint
         with:
           command: workflow-runtime
       - name: Prettier
         id: prettier
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: node-prettier
         with:
@@ -170,7 +170,7 @@ jobs:
         with:
           python-version: ${{ fromJSON(needs.resolve-config.outputs.gate).python_version }}
       - name: Install dev dependencies
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: python-packages
           PACKAGE_CONFIG: ${{ needs.resolve-config.outputs.gate }}
@@ -180,7 +180,7 @@ jobs:
         run: ruff check .
       - name: Pytest
         id: pytest
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: pytest-if-present
         with:
@@ -200,7 +200,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install shell test tools
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: shell-tooling
           GATE: ${{ needs.resolve-config.outputs.gate }}
@@ -209,14 +209,14 @@ jobs:
       - name: ShellCheck
         id: shellcheck
         if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_lint != true }}
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: shellcheck
         with:
           command: workflow-runtime
       - name: Bats
         id: bats
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: bats
         with:
@@ -269,7 +269,7 @@ jobs:
       - name: Checkout canonical hub code-scanning global config
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
           path: hub-config
           fetch-depth: 1
@@ -320,7 +320,7 @@ jobs:
           base: ${{ github.event.repository.default_branch }}
       - name: Report code-scanning recommendation links
         if: always() && (steps.remediation.outputs.report != '' || steps.remediation-shared.outputs.report != '')
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: remediation-summary
           REPORT: ${{ steps.remediation.outputs.report || steps.remediation-shared.outputs.report }}
@@ -339,7 +339,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check `uses:` pinning
-        uses: blackoutsecure/hubcap/.github/actions/shared/check-pinned-actions@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/check-pinned-actions@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
   readme-header:
     needs: resolve-config
     if: ${{ fromJSON(needs.resolve-config.outputs.gate).enable_readme_header_check == true }}
@@ -351,7 +351,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate README header
-        uses: blackoutsecure/hubcap/.github/actions/shared/check-readme-header@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/check-readme-header@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         with:
           profile: ${{ fromJSON(needs.resolve-config.outputs.gate).readme_header_profile }}
   pr-title:
@@ -365,7 +365,7 @@ jobs:
     steps:
       - name: Format allowed PR title types
         id: title_types
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: pr-title-types
           PR_TITLE_TYPES: ${{ fromJSON(needs.resolve-config.outputs.gate).pr_title_types }}
@@ -394,7 +394,7 @@ jobs:
       - name: Checkout selected hub reporting action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: ${{ (inputs.hub_ref == 'auto' || inputs.hub_ref == 'dev' || inputs.hub_ref == 'main' || inputs.hub_ref == '') && 'bad192dd4cf9c5d780bed9f44e0aa308a7a26d31' || inputs.hub_ref }}
           path: hub-runtime
           sparse-checkout: |
@@ -411,7 +411,7 @@ jobs:
           persist-credentials: false
       - name: Build gate findings
         id: findings
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: security-findings
           ORG: ${{ needs.resolve-config.outputs.org }}

@@ -545,7 +545,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: blackoutsecure/hubcap/.github/actions/shared/preflight-runner-config@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+      - uses: blackoutsecure/bos-hubcap/.github/actions/shared/preflight-runner-config@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           # Forward all three runner vars so the log shows the full
           # org-var state, not just the ones this workflow enforces.
@@ -620,12 +620,12 @@ jobs:
         if: env.ACCOUNT_ID == ''
         env:
           API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-account
       - name: Resolve & validate Cloudflare account ID
         id: account
-        uses: blackoutsecure/hubcap/.github/actions/shared/cloudflare-resolve-id@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/cloudflare-resolve-id@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           value: ${{ env.ACCOUNT_ID || steps.account_autoresolve.outputs.value }}
           kind: account
@@ -653,7 +653,7 @@ jobs:
           PREBUILD_COMMAND: "${{ inputs.prebuild_command }}"
           COPY_FILES: "${{ inputs.copy_files }}"
           COPY_DIRS: "${{ inputs.copy_dirs }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-workflow-preflight
       - name: Resolve deploy gate
@@ -662,7 +662,7 @@ jobs:
           EVENT_NAME: "${{ github.event_name }}"
           REF: "${{ github.ref }}"
           DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-deploy-gate
       # Fail fast when the target Pages project does not exist yet —
@@ -673,7 +673,7 @@ jobs:
       - name: Verify Cloudflare Pages project exists
         id: project
         if: steps.gate.outputs.deploy == 'true'
-        uses: blackoutsecure/hubcap/.github/actions/shared/cloudflare-project-exists@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/cloudflare-project-exists@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           account_id: ${{ steps.account.outputs.value }}
           project_name: ${{ inputs.cloudflare_project_name }}
@@ -683,12 +683,12 @@ jobs:
         if: inputs.prebuild_command != '' && inputs.deploy_artifact_name == ''
         env:
           PREBUILD_COMMAND: "${{ inputs.prebuild_command }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-prebuild
       - name: Stage deploy directory
         if: inputs.deploy_artifact_name == ''
-        uses: blackoutsecure/hubcap/.github/actions/shared/stage-deploy-dir@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/stage-deploy-dir@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           public_dir: ${{ inputs.public_dir }}
           deploy_dir: ${{ inputs.deploy_dir }}
@@ -707,7 +707,7 @@ jobs:
         if: inputs.deploy_artifact_name != ''
         env:
           CLEAN: "${{ inputs.clean_deploy_dir }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-prepare-artifact
       - name: Download deploy artifact
@@ -730,7 +730,7 @@ jobs:
         if:
           inputs.generator_audit && (inputs.generate_sitemap || inputs.generate_security_txt
           || inputs.generate_robots || inputs.generate_manifest)
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-audit-policy
 
@@ -773,7 +773,7 @@ jobs:
 
       - name: Generate _redirects
         if: inputs.generate_redirects
-        uses: blackoutsecure/hubcap/.github/actions/shared/cf-pages-redirects-generate@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/cf-pages-redirects-generate@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           output_dir: ${{ inputs.deploy_dir }}
           site_url: ${{ inputs.site_url }}
@@ -822,7 +822,7 @@ jobs:
           OWNER: "${{ github.repository_owner }}"
           RUN_ID: "${{ github.run_id }}"
           SERVER_URL: "${{ github.server_url }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-humans
       # This Hub action is pinned independently of the caller's workflow.
@@ -831,7 +831,7 @@ jobs:
       # generator-emitted asset is in place.
       - name: Generate _headers
         if: inputs.generate_headers
-        uses: blackoutsecure/hubcap/.github/actions/shared/cf-pages-headers-generate@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/cf-pages-headers-generate@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           output_dir: "${{ inputs.deploy_dir }}"
           presets: "${{ inputs.headers_presets }}"
@@ -884,13 +884,13 @@ jobs:
           ACCOUNT_ID: "${{ steps.account.outputs.value }}"
           AI_BINDINGS: "${{ inputs.ai_bindings }}"
           REF_NAME: "${{ github.ref_name }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-ai-bindings
       - name: Compose wrangler command
         id: cmd
         if: steps.gate.outputs.deploy == 'true'
-        uses: blackoutsecure/hubcap/.github/actions/shared/cloudflare-pages-compose-command@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/cloudflare-pages-compose-command@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           deploy_dir: ${{ inputs.deploy_dir }}
           project_name: ${{ inputs.cloudflare_project_name }}
@@ -917,13 +917,13 @@ jobs:
           DEPLOY_OUTCOME: "${{ steps.deploy.outcome }}"
           PURGE_REQUESTED: "${{ inputs.purge_cache }}"
           SITE_URL: "${{ inputs.site_url }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-purge-gate
       - name: Purge Cloudflare zone cache
         id: purge
         if: steps.purge_gate.outputs.purge == 'true'
-        uses: blackoutsecure/hubcap/.github/actions/shared/cloudflare-zone-purge@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/cloudflare-zone-purge@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           zone_id: ${{ env.ZONE_ID }}
           site_url: ${{ inputs.site_url }}
@@ -942,6 +942,6 @@ jobs:
           PURGED: "${{ steps.purge.outputs.purged }}"
           PURGE_HTTP: "${{ steps.purge.outputs.http_code }}"
           DEPLOY_OUTCOME: "${{ steps.deploy.outcome }}"
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@3fdcfad1403d6de3570bae452fac49ae132a9ce1 # reviewed untagged baseline
         with:
           command: pages-summary

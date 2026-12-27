@@ -1264,7 +1264,7 @@ jobs:
           persist-credentials: false
       - name: Load universal config
         id: config
-        uses: blackoutsecure/hubcap/.github/actions/shared/universal-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/universal-config@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
 
   # ---------------------------------------------------------------------------
   # Stage 0 — Consolidated security scan (opt-in, gating by default).

@@ -14,7 +14,7 @@
 #   release-promote.yml            dev -> main promotion + tagging
 #
 # Customize via `.github/bos-universal-config.json`, not this file.
-# Schema docs: https://github.com/blackoutsecure/hubcap
+# Schema docs: https://github.com/blackoutsecure/bos-hubcap
 # Required vars (names overridable via `.github/bos-universal-config.json`):
 #   DOCKERHUB_NAMESPACE, BALENA_NAMESPACE
 # Required secrets:
@@ -114,7 +114,7 @@ jobs:
       # artifacts or moves the stable branch.
       - name: Resolve gate level
         id: gate
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@main
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@main
         env:
           BOS_WORKFLOW_OPERATION: gate-level
           EVENT_NAME: ${{ github.event_name }}
@@ -183,7 +183,7 @@ jobs:
 
       - name: Evaluate push path allowlist
         id: filter
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@main
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@main
         env:
           BOS_WORKFLOW_OPERATION: push-path-filter
           EVENT_NAME: ${{ github.event_name }}
@@ -210,7 +210,7 @@ jobs:
       - name: Checkout hub resolver
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: main
           path: hub-runtime
           sparse-checkout: |
@@ -261,7 +261,7 @@ jobs:
     if: github.event_name != 'schedule' && needs.resolve-target-ref.outputs.target_ref == 'dev'
     permissions:
       contents: write
-    uses: blackoutsecure/hubcap/.github/workflows/bos-universal-sync.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/bos-universal-sync.yml@main
     with:
       mode: commit
     secrets: inherit
@@ -272,7 +272,7 @@ jobs:
     if: github.event_name != 'schedule' && needs.resolve-target-ref.outputs.target_ref == 'main'
     permissions:
       contents: write
-    uses: blackoutsecure/hubcap/.github/workflows/bos-universal-sync.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/bos-universal-sync.yml@main
     with:
       mode: commit
     secrets: inherit
@@ -313,7 +313,7 @@ jobs:
       - name: Checkout hub config action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: main
           path: hub-config-runtime
           sparse-checkout: |
@@ -346,7 +346,7 @@ jobs:
       # per-trigger ternary at every `docker_force`/`balena_force`/etc. input.
       - name: Resolve dispatch operation
         id: dispatch
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@main
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@main
         env:
           BOS_WORKFLOW_OPERATION: kicker-dispatch
           EVENT_NAME: ${{ github.event_name }}
@@ -358,7 +358,7 @@ jobs:
           command: workflow-runtime
 
       - name: Validate routing outputs
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@main
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@main
         env:
           BOS_WORKFLOW_OPERATION: kicker-validate-route
           OPERATION: ${{ steps.dispatch.outputs.operation }}
@@ -405,7 +405,7 @@ jobs:
     permissions:
       contents: read
       models: read
-    uses: blackoutsecure/hubcap/.github/workflows/bos-universal-action-test.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/bos-universal-action-test.yml@main
     secrets: inherit
 
   # `operation: metadata` — About-box sync only, without running the release
@@ -420,7 +420,7 @@ jobs:
     permissions:
       contents: read
       models: read
-    uses: blackoutsecure/hubcap/.github/workflows/repo-metadata-sync.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/repo-metadata-sync.yml@main
     with:
       description: ${{ fromJson(needs.parse-config.outputs.cfg).repo_metadata.description || '' }}
       description_mode: ${{ fromJson(needs.parse-config.outputs.cfg).repo_metadata.description_mode || 'auto' }}
@@ -448,7 +448,7 @@ jobs:
       && github.event_name == 'workflow_dispatch' && inputs.operation == 'marketplace_validate'
     permissions:
       contents: read
-    uses: blackoutsecure/hubcap/.github/workflows/bos-universal-marketplace.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/bos-universal-marketplace.yml@main
     with:
       action_yml_path: ${{ fromJson(needs.parse-config.outputs.cfg).marketplace.action_yml_path || 'action.yml' }}
       run_branding_preview: ${{ fromJson(needs.parse-config.outputs.cfg).marketplace.run_branding_preview != false }}
@@ -466,7 +466,7 @@ jobs:
     permissions:
       contents: write
       models: read
-    uses: blackoutsecure/hubcap/.github/workflows/release-promote.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/release-promote.yml@main
     with:
       source_branch: ${{ fromJson(needs.parse-config.outputs.cfg).marketplace.source_branch || 'dev' }}
       target_branch: ${{ fromJson(needs.parse-config.outputs.cfg).marketplace.target_branch || 'main' }}
@@ -494,7 +494,7 @@ jobs:
       pull-requests: write # nested Docker Scout PR annotations
       security-events: write # nested Docker Scout SARIF upload
       models: read # nested release.yml -> github-release.yml AI changelog
-    uses: blackoutsecure/hubcap/.github/workflows/bos-universal-gatekeeper.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/bos-universal-gatekeeper.yml@main
     with:
       upstream_repo: ${{ fromJson(needs.parse-config.outputs.cfg).upstream.repo || '' }}
       source: ${{ fromJson(needs.parse-config.outputs.cfg).upstream.source || 'github_release' }}
@@ -686,7 +686,7 @@ jobs:
       pull-requests: write # nested Docker Scout PR annotations
       security-events: write # nested Docker Scout SARIF upload
       models: read # nested release.yml -> github-release.yml AI changelog
-    uses: blackoutsecure/hubcap/.github/workflows/bos-universal-gatekeeper.yml@main
+    uses: blackoutsecure/bos-hubcap/.github/workflows/bos-universal-gatekeeper.yml@main
     with:
       upstream_repo: ${{ fromJson(needs.parse-config.outputs.cfg).upstream.repo || '' }}
       source: ${{ fromJson(needs.parse-config.outputs.cfg).upstream.source || 'github_release' }}
@@ -879,7 +879,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Verify selected route executed
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@main
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@main
         env:
           BOS_WORKFLOW_OPERATION: kicker-route-verdict
           OPERATION: ${{ inputs.operation }}

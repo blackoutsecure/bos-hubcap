@@ -47,7 +47,7 @@ jobs:
       - name: Checkout validation runtime and global policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: blackoutsecure/hubcap
+          repository: blackoutsecure/bos-hubcap
           ref: bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
           path: hub-release-validation
           persist-credentials: false
@@ -109,7 +109,7 @@ jobs:
       - name: Admit acknowledged release findings
         id: assessment
         if: always()
-        uses: blackoutsecure/hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
+        uses: blackoutsecure/bos-hubcap/.github/actions/shared/workflow-runtime@bad192dd4cf9c5d780bed9f44e0aa308a7a26d31
         env:
           BOS_WORKFLOW_OPERATION: release-readiness-findings
           CONFIG_OUTCOME: ${{ steps.config.outcome == 'success' && 'success' || steps.config-shared.outcome }}
